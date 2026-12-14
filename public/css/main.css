@@ -37,13 +37,16 @@
   box-sizing: border-box;
   margin: 0;
   padding: 0;
+  -webkit-tap-highlight-color: transparent;
 }
 
 html,
 body {
   width: 100%;
-  height: 100%;
+  min-height: 100%;
+  min-height: 100dvh;
   overflow-x: hidden;
+  touch-action: manipulation;
   background-color: var(--bg-obsidian);
   background-image:
     radial-gradient(ellipse 80% 60% at 18% 12%, rgba(16, 133, 101, 0.18), transparent 60%),
@@ -82,6 +85,7 @@ body {
   position: relative;
   z-index: 2;
   min-height: 100vh;
+  min-height: 100dvh;
   width: 100%;
 }
 
@@ -1299,9 +1303,286 @@ button:disabled {
   to { opacity: 1; transform: translateY(0); }
 }
 
+/* Mobile Bottom Lobby Navigation (hidden on desktop) */
+.lobby-mobile-nav {
+  display: none;
+}
+
 @media (max-width: 1120px) {
-  .auth-stage { grid-template-columns: 1fr; }
-  .lobby-grid { grid-template-columns: 1fr; }
+  .auth-stage { grid-template-columns: 1fr; gap: 24px; }
+  .lobby-grid { grid-template-columns: 1fr 1fr; }
+  .lobby-col-right { grid-column: 1 / -1; }
   .waiting-stage { grid-template-columns: 1fr; }
   .waiting-seats-grid { grid-template-columns: repeat(2, 1fr); }
+}
+
+/* ================= MOBILE PHONE ADAPTATION (<= 768px) ================= */
+@media (max-width: 768px) {
+  /* Prevent iOS Safari auto-zoom on input focus (must be >= 16px) */
+  input[type="email"],
+  input[type="text"],
+  input[type="password"],
+  .join-code-bar input,
+  .chat-input-bar input,
+  .invite-url-input {
+    font-size: 16px !important;
+  }
+
+  /* 1. Auth Screen on Mobile: Form immediately accessible, no overflow */
+  #view-auth.active {
+    padding: calc(16px + env(safe-area-inset-top)) 14px calc(24px + env(safe-area-inset-bottom));
+    justify-content: flex-start;
+  }
+
+  .auth-stage {
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+  }
+
+  .auth-showcase {
+    text-align: center;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+  }
+
+  .brand-emblem {
+    width: 50px;
+    height: 50px;
+    border-radius: 13px;
+    margin-bottom: 10px;
+  }
+  .emblem-seal { font-size: 1.65rem; }
+  .showcase-eyebrow { font-size: 0.66rem; letter-spacing: 0.16em; }
+  .showcase-title { font-size: 1.78rem; margin-bottom: 8px; }
+  .showcase-subtitle { font-size: 0.85rem; line-height: 1.55; margin-bottom: 12px; }
+
+  .showcase-cards-preview {
+    gap: 6px;
+    margin-bottom: 8px;
+    padding: 6px 0;
+    max-width: 100%;
+    justify-content: center;
+  }
+  .showcase-cards-preview .mj-tile {
+    width: 38px;
+    height: 54px;
+    padding: 2.5px;
+  }
+
+  /* Put Auth Login/Register Form BEFORE the 3 feature cards on mobile! */
+  .auth-panel {
+    width: 100%;
+    padding: 20px 16px;
+    order: 1;
+  }
+  .auth-showcase { order: 0; }
+  .feature-pillars {
+    grid-template-columns: 1fr;
+    gap: 8px;
+    width: 100%;
+    text-align: left;
+    margin-top: 6px;
+  }
+  .pillar-item { padding: 10px 12px; }
+
+  /* 2. Compact Mobile Top Bar */
+  .top-bar {
+    padding: calc(8px + env(safe-area-inset-top)) 12px 8px;
+    gap: 8px;
+  }
+
+  .brand-mini-seal { width: 32px; height: 32px; font-size: 1.05rem; }
+  .brand-title { font-size: 0.98rem; }
+  .brand-sub { display: none; }
+
+  .top-actions {
+    width: 100%;
+    justify-content: space-between;
+    gap: 6px;
+  }
+
+  .user-pill {
+    flex: 1;
+    min-width: 0;
+    padding: 4px 10px 4px 6px;
+    gap: 6px;
+  }
+  .user-pill-avatar { width: 26px; height: 26px; font-size: 0.95rem; flex-shrink: 0; }
+  .user-pill-email { display: none; }
+  .user-pill-name {
+    font-size: 0.8rem;
+    max-width: 82px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .beans-badge { margin-left: auto; padding: 3px 8px; font-size: 0.78rem; }
+
+  .top-actions .btn-hex-ghost,
+  .top-actions .btn-icon-metal,
+  .top-actions .btn-hex-primary {
+    padding: 6px 9px;
+    font-size: 0.76rem;
+  }
+
+  /* 3. Mobile Grand Lobby with App-Style Bottom Tab Navigation */
+  .lobby-grid {
+    grid-template-columns: 1fr;
+    padding: 12px 12px calc(76px + env(safe-area-inset-bottom));
+    gap: 12px;
+  }
+
+  .matchmake-card,
+  .room-entry-card,
+  .rooms-hall-card,
+  .ticker-card,
+  .directory-card,
+  .chat-card {
+    padding: 15px 14px;
+  }
+
+  #view-lobby[data-mob-tab="play"] .lobby-col-center,
+  #view-lobby[data-mob-tab="play"] .lobby-col-right {
+    display: none;
+  }
+  #view-lobby[data-mob-tab="hall"] .lobby-col-left,
+  #view-lobby[data-mob-tab="hall"] .lobby-col-right {
+    display: none;
+  }
+  #view-lobby[data-mob-tab="social"] .lobby-col-left,
+  #view-lobby[data-mob-tab="social"] .lobby-col-center {
+    display: none;
+  }
+
+  .lobby-mobile-nav {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 45;
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    padding: 6px 10px calc(6px + env(safe-area-inset-bottom));
+    background: rgba(7, 13, 20, 0.96);
+    border-top: 1px solid var(--gold-border);
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
+    box-shadow: 0 -8px 24px rgba(0, 0, 0, 0.55);
+  }
+
+  .mob-nav-btn {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    padding: 5px 4px;
+    border-radius: 9px;
+    background: transparent;
+    color: var(--text-muted);
+    font-size: 0.72rem;
+    font-weight: 700;
+  }
+
+  .mob-nav-btn .mob-nav-icon {
+    font-size: 1.15rem;
+    line-height: 1.1;
+  }
+
+  .mob-nav-btn.active {
+    color: var(--gold-light);
+    background: rgba(223, 177, 91, 0.16);
+  }
+
+  .room-row-card {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+    padding: 12px;
+  }
+  .room-row-card .btn-join-room {
+    width: 100%;
+  }
+
+  /* 4. Waiting Room Pavilion on Mobile: All 4 seats + start controls fit cleanly */
+  .waiting-stage {
+    padding: 12px 12px calc(20px + env(safe-area-inset-bottom));
+    gap: 14px;
+  }
+
+  .invite-link-strip {
+    flex-wrap: wrap;
+    padding: 10px 12px;
+    gap: 8px;
+    margin-bottom: 12px;
+  }
+  .invite-link-strip .strip-label {
+    width: 100%;
+    font-size: 0.78rem;
+  }
+
+  .waiting-seats-grid {
+    grid-template-columns: repeat(2, 1fr);
+    gap: 10px;
+    margin-bottom: 12px;
+  }
+
+  .waiting-seat-card {
+    min-height: 152px;
+    padding: 12px 10px;
+  }
+  .seat-wind-medallion { width: 28px; height: 28px; font-size: 0.86rem; margin-bottom: 6px; }
+  .waiting-avatar { font-size: 1.75rem; margin-bottom: 4px; }
+  .waiting-nick { font-size: 0.84rem; }
+  .waiting-beans { font-size: 0.73rem; margin-bottom: 8px; }
+
+  .waiting-footer-controls {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+  .waiting-footer-controls button {
+    width: 100%;
+  }
+
+  /* 5. Global Modals & Codex Bottom-Sheet Feel on Mobile */
+  .global-modal {
+    padding: 10px;
+    align-items: flex-end;
+  }
+
+  .modal-dialog,
+  .codex-dialog {
+    max-height: 88dvh;
+    padding: 16px 14px calc(16px + env(safe-area-inset-bottom));
+    border-radius: 16px;
+  }
+
+  .modal-head h3 { font-size: 1.05rem; }
+  .codex-filter-tabs {
+    overflow-x: auto;
+    padding-bottom: 4px;
+  }
+  .codex-filter-tabs .mini-tab {
+    white-space: nowrap;
+    font-size: 0.74rem;
+    padding: 6px 8px;
+  }
+  .codex-cards-grid {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+
+  .toast-container {
+    width: 92%;
+    top: calc(10px + env(safe-area-inset-top));
+  }
+  .toast-msg {
+    font-size: 0.8rem;
+    padding: 8px 14px;
+    text-align: center;
+    border-radius: 12px;
+  }
 }

@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>海克斯欢乐雀阁 · 四人联机技能麻将</title>
   <link rel="stylesheet" href="/css/main.css" />
   <link rel="stylesheet" href="/css/table.css" />
@@ -291,6 +291,22 @@
         </div>
       </aside>
     </main>
+
+    <!-- Mobile Bottom Tab Bar for Grand Lobby -->
+    <nav id="lobby-mobile-nav" class="lobby-mobile-nav" aria-label="大厅移动导航">
+      <button type="button" class="mob-nav-btn active" data-mob-lobby="play">
+        <span class="mob-nav-icon">🀄</span>
+        <span>匹配与房间</span>
+      </button>
+      <button type="button" class="mob-nav-btn" data-mob-lobby="hall">
+        <span class="mob-nav-icon">🏮</span>
+        <span>牌桌列表</span>
+      </button>
+      <button type="button" class="mob-nav-btn" data-mob-lobby="social">
+        <span class="mob-nav-icon">💬</span>
+        <span>茶馆与榜单</span>
+      </button>
+    </nav>
   </section>
 
   <!-- ================= 3. ROOM WAITING PAVILION VIEW ================= -->
@@ -419,15 +435,18 @@
                 <div id="compass-dir-tag" class="compass-dir-tag">顺时针 ↻</div>
               </div>
             </div>
+
+            <!-- QQ Mahjong Mobile Style Big Latest Discard Callout -->
+            <div id="center-discard-callout" class="center-discard-callout hidden"></div>
           </div>
 
           <!-- Bottom Self Zone (Relative Offset 0) -->
           <div class="seat-zone seat-bottom" id="seat-rel-0">
-            <!-- Ting Waits Helper Bar -->
-            <div id="ting-helper-bar" class="ting-helper-bar hidden"></div>
-
-            <!-- Action Orbs (胡 / 杠 / 碰 / 吃 / 过) -->
-            <div id="mahjong-action-bar" class="mahjong-action-bar hidden"></div>
+            <!-- Floating Overlay Zone Above Hand (Zero Hand Shift!) -->
+            <div class="self-floating-hud">
+              <div id="ting-helper-bar" class="ting-helper-bar hidden"></div>
+              <div id="mahjong-action-bar" class="mahjong-action-bar hidden"></div>
+            </div>
 
             <!-- Self Info + 3 Hex Skill Cards Dock -->
             <div class="self-command-row">
@@ -448,6 +467,7 @@
               <div id="self-melds-area" class="self-melds-area"></div>
               <div id="self-hand-area" class="self-hand-area"></div>
             </div>
+            <div id="mobile-gesture-hint" class="mobile-gesture-hint">左右滑动选牌 · 上滑或连点直接出牌 · 点击牌河看全部弃牌</div>
           </div>
 
           <!-- Collapsible Battle Log Drawer -->

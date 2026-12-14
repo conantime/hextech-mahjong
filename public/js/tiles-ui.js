@@ -277,8 +277,36 @@ window.TilesUI = (function () {
     `;
   }
 
+  const PIP_HONORS = ['', '东', '南', '西', '北', '中', '发', '白'];
+  const PIP_SUITS = { m: '万', p: '筒', s: '条' };
+
+  function getTileCornerPipHTML(code) {
+    if (!code || typeof code !== 'string') return '';
+    const num = Number(code[0]);
+    const suit = code[1];
+    let topText = '';
+    let subText = '';
+    let colorClass = 'pip-ink';
+
+    if (suit === 'z') {
+      topText = PIP_HONORS[num] || '';
+      if (num === 5) colorClass = 'pip-red';
+      else if (num === 6) colorClass = 'pip-green';
+      else if (num === 7) colorClass = 'pip-blue';
+    } else {
+      topText = String(num);
+      subText = PIP_SUITS[suit] || '';
+      if (suit === 'm') colorClass = 'pip-red';
+      else if (suit === 'p') colorClass = 'pip-blue';
+      else if (suit === 's') colorClass = 'pip-green';
+    }
+
+    return `<span class="tile-corner-pip ${colorClass}" aria-hidden="true"><b>${topText}</b>${subText ? `<i>${subText}</i>` : ''}</span>`;
+  }
+
   return {
     getTileSVG,
+    getTileCornerPipHTML,
     getHexIconSVG,
     renderFullHexCardHTML
   };

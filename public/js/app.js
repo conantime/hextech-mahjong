@@ -18,7 +18,10 @@
     selectedTileId: null,
     codexTier: 'all',
     countdownEndAt: 0,
-    activeSkillModal: null
+    activeSkillModal: null,
+    lastDiscardFlashUntil: 0,
+    currentTingHints: {},
+    isMyTurnActive: false
   };
 
   // ================= UTILITIES =================
@@ -372,6 +375,7 @@
       showToast(ev.privateToast);
     }
     if (ev.type === 'discard') {
+      state.lastDiscardFlashUntil = Date.now() + 2400;
       window.MahjongAudio.playTileDiscard();
     } else if (ev.type === 'meld') {
       window.MahjongAudio.playMeld();
@@ -674,6 +678,9 @@
     const me = m.players[viewerSeat];
     renderSelfZone(me, m);
 
+    // QQ Mahjong Style Center Big Latest Discard Callout
+    renderCenterDiscardCallout(m);
+
     // Overlays:
     // 1. Hex Draft Overlay
     renderHexDraftOverlay(me, m);
@@ -691,24 +698,189 @@
     renderBattleLogs();
   }
 
+  function renderCenterDiscardCallout(m) {
+    const el = $('center-discard-callout');
+    if (!el) return;
+    const ld = m.lastDiscard;
+    const show =
+      ld &&
+      !ld.claimed &&
+      m.phase === 'PLAYING' &&
+      (m.subPhase === 'CLAIM_WINDOW' || Date.now() < state.lastDiscardFlashUntil);
+
+    if (!show) {
+      el.classList.add('hidden');
+      return;
+    }
+
+    const who = m.players[ld.seat];
+    el.innerHTML = `
+      <div class="callout-who">${esc(who?.wind || '')}·${esc(who?.nickname || '')}</div>
+      <div class="mj-tile sm ${ld.silenced ? 'silenced-discard' : ''}">
+        ${window.TilesUI.getTileSVG(ld.tile.code)}
+      </div>
+      <div class="callout-name">${esc(ld.tile.name)}${ld.silenced ? ' · 禁鸣' : ''}</div>
+    `;
+    el.classList.remove('hidden');
+
+    if (m.subPhase !== 'CLAIM_WINDOW') {
+      const remain = state.lastDiscardFlashUntil - Date.now();
+      if (remain > 0) {
+        setTimeout(() => {
+          if (state.room?.match?.subPhase !== 'CLAIM_WINDOW' && Date.now() >= state.lastDiscardFlashUntil) {
+            el.classList.add('hidden');
+          }
+        }, remain + 50);
+      }
+    }
+  }
+
   function renderDiscardRiver(rel, pl, lastDiscard) {
     const box = $(`river-rel-${rel}`);
     if (!box) return;
-    box.innerHTML = (pl.discards || [])
-      .map((d) => {
-        const isLatest = lastDiscard && lastDiscard.discardUid === d.discardUid && !d.claimed;
+    const raw = pl.discards || [];
+    if (raw.length === 0) {
+      box.innerHTML = '';
+      return;
+    }
+
+    // Step 1: Stack consecutive identical unclaimed discards (except keep latest table discard distinct on top)
+    const grouped = [];
+    for (const d of raw) {
+      const isTableLatest = Boolean(lastDiscard && lastDiscard.discardUid === d.discardUid && !d.claimed);
+      const prev = grouped[grouped.length - 1];
+      if (
+        prev &&
+        !prev.claimed &&
+        !d.claimed &&
+        !prev.isLatest &&
+        !isTableLatest &&
+        prev.tile.code === d.tile.code &&
+        prev.count < 4
+      ) {
+        prev.count += 1;
+        prev.silenced = prev.silenced || d.silenced;
+      } else {
+        grouped.push({
+          discardUid: d.discardUid,
+          tile: d.tile,
+          silenced: d.silenced,
+          claimed: d.claimed,
+          isLatest: isTableLatest,
+          count: 1
+        });
+      }
+    }
+
+    // Step 2: Cap visible river slots via 3D physical pile stacking when table tiles get crowded!
+    const isPortraitMob = window.innerWidth <= 768 && window.innerHeight >= window.innerWidth;
+    const isLandscapeMob = window.innerWidth <= 960 && window.innerHeight <= 540;
+    const isSideRiver = rel === 1 || rel === 3;
+    const maxSlots = isPortraitMob
+      ? (isSideRiver ? 6 : 8)
+      : isLandscapeMob
+        ? (isSideRiver ? 6 : 10)
+        : 14;
+
+    let displayItems = grouped;
+    if (grouped.length > maxSlots) {
+      const keepTailCount = maxSlots - 1;
+      const foldedSlice = grouped.slice(0, grouped.length - keepTailCount);
+      const foldedTotalTiles = foldedSlice.reduce((sum, item) => sum + item.count, 0);
+      const topFolded = foldedSlice[foldedSlice.length - 1];
+      const foldedPile = {
+        isFoldedPile: true,
+        tile: topFolded.tile,
+        count: foldedTotalTiles,
+        claimed: false,
+        isLatest: false,
+        silenced: false
+      };
+      displayItems = [foldedPile, ...grouped.slice(grouped.length - keepTailCount)];
+    }
+
+    box.innerHTML = displayItems
+      .map((item) => {
+        const stackDepth = item.isFoldedPile ? 3 : Math.min(3, item.count);
         const classes = [
           'mj-tile',
           'xs',
-          isLatest ? 'latest-discard' : '',
-          d.silenced ? 'silenced-discard' : '',
-          d.claimed ? 'claimed-ghost' : ''
+          stackDepth >= 2 ? `river-stack-d${stackDepth}` : '',
+          item.isFoldedPile ? 'folded-river-pile' : '',
+          item.isLatest ? 'latest-discard' : '',
+          item.silenced ? 'silenced-discard' : '',
+          item.claimed ? 'claimed-ghost' : ''
         ]
           .filter(Boolean)
           .join(' ');
-        return `<div class="${classes}" title="${esc(d.tile.name)}">${window.TilesUI.getTileSVG(d.tile.code)}</div>`;
+
+        const badgeHtml = item.isFoldedPile
+          ? `<span class="river-stack-badge pile-badge">叠${item.count}</span>`
+          : item.count > 1
+            ? `<span class="river-stack-badge">×${item.count}</span>`
+            : '';
+
+        const titleText = item.isFoldedPile
+          ? `早期已堆叠 ${item.count} 张弃牌（点击查看四家完整牌河）`
+          : `${item.tile.name}${item.count > 1 ? ` ×${item.count}` : ''}（点击查看完整牌河）`;
+
+        return `
+          <div class="${classes}" title="${esc(titleText)}">
+            ${badgeHtml}
+            ${window.TilesUI.getTileSVG(item.tile.code)}
+          </div>
+        `;
       })
       .join('');
+  }
+
+  function openDiscardHistoryModal() {
+    const m = state.room?.match;
+    if (!m) return;
+    const overlay = $('overlay-skill-caster');
+    const box = $('skill-caster-box');
+    box.innerHTML = `
+      <div class="modal-head">
+        <div>
+          <h3>🀄 四家完整牌河明细（按出牌先后排列）</h3>
+          <p class="modal-sub">半透明牌代表已被吃/碰/杠/拾走，高亮边框为全场最新弃牌</p>
+        </div>
+        <button type="button" class="btn-close-x" id="btn-close-river-history">✕</button>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:12px;">
+        ${m.players
+          .map((pl) => {
+            const list = pl.discards || [];
+            return `
+              <div style="padding:10px 12px;border-radius:10px;background:rgba(5,11,17,0.75);border:1px solid rgba(223,177,91,0.2);">
+                <div style="font-size:0.82rem;font-weight:700;color:var(--gold-light);margin-bottom:8px;">
+                  ${esc(pl.avatar)} ${esc(pl.wind)}家 · ${esc(pl.nickname)}（共弃 ${list.length} 张）
+                </div>
+                <div style="display:flex;flex-wrap:wrap;gap:4px;">
+                  ${
+                    list.length === 0
+                      ? '<span style="font-size:0.76rem;color:var(--text-muted);">暂无弃牌</span>'
+                      : list
+                          .map((d) => {
+                            const isLatest =
+                              m.lastDiscard && m.lastDiscard.discardUid === d.discardUid && !d.claimed;
+                            return `
+                              <div class="mj-tile xs ${isLatest ? 'latest-discard' : ''} ${d.claimed ? 'claimed-ghost' : ''}" title="${esc(d.tile.name)}">
+                                ${window.TilesUI.getTileSVG(d.tile.code)}
+                              </div>
+                            `;
+                          })
+                          .join('')
+                  }
+                </div>
+              </div>
+            `;
+          })
+          .join('')}
+      </div>
+    `;
+    overlay.classList.remove('hidden');
+    $('btn-close-river-history').onclick = () => overlay.classList.add('hidden');
   }
 
   function renderMeldGroupsHTML(melds) {
@@ -722,7 +894,9 @@
               : `<div class="mj-tile sm" title="${esc(t.name)}">${window.TilesUI.getTileSVG(t.code)}</div>`
           )
           .join('');
-        return `<div class="meld-group">${tilesHtml}</div>`;
+        const tag =
+          meld.type === 'gang' ? '<span class="meld-tag">杠</span>' : meld.type === 'angang' ? '<span class="meld-tag">暗杠</span>' : '';
+        return `<div class="meld-group meld-${esc(meld.type)}">${tag}${tilesHtml}</div>`;
       })
       .join('');
   }
@@ -757,10 +931,13 @@
         </div>
         <div class="opp-meta">
           <div class="opp-name">${esc(pl.nickname)}</div>
-          <div class="opp-beans">◈ ${Number(pl.beans || 0).toLocaleString()}</div>
+          <div class="opp-sub-stats">
+            <span class="opp-beans">◈ ${Number(pl.beans || 0).toLocaleString()}</span>
+            <span class="opp-hand-count-pill" title="暗牌张数">🀫 ${pl.handCount}张</span>
+          </div>
           <div class="opp-hex-pips" title="海克斯技能剩余 ${pl.unusedSkillsCount}/3">
             ${pips}
-            <span style="font-size:0.65rem;color:var(--cyan-light);margin-left:3px;">${pl.unusedSkillsCount}/3</span>
+            <span style="font-size:0.65rem;color:var(--cyan-light);margin-left:3px;">⚡${pl.unusedSkillsCount}/3</span>
           </div>
           ${renderBuffBadgesHTML(pl.buffs)}
         </div>
@@ -769,7 +946,8 @@
 
     const isSide = rel === 1 || rel === 3;
     let concealedHtml = '';
-    if (pl.hand && Array.isArray(pl.hand)) {
+    const isRevealed = Boolean(pl.hand && Array.isArray(pl.hand));
+    if (isRevealed) {
       concealedHtml = pl.hand
         .map((t) => `<div class="mj-tile xs">${window.TilesUI.getTileSVG(t.code)}</div>`)
         .join('');
@@ -785,16 +963,16 @@
       zone.innerHTML = `
         ${plaqueHtml}
         <div class="opp-side-stack">
-          ${meldsHtml}
-          <div class="opp-side-backs">${concealedHtml}</div>
+          ${meldsHtml ? `<div class="opp-melds-wrap">${meldsHtml}</div>` : ''}
+          <div class="opp-side-backs ${isRevealed ? 'revealed' : 'concealed-only'}">${concealedHtml}</div>
         </div>
       `;
     } else {
       zone.innerHTML = `
         ${plaqueHtml}
         <div class="opp-tiles-row">
-          ${meldsHtml}
-          ${concealedHtml}
+          ${meldsHtml ? `<div class="opp-melds-wrap">${meldsHtml}</div>` : ''}
+          <div class="opp-top-backs ${isRevealed ? 'revealed' : 'concealed-only'}">${concealedHtml}</div>
         </div>
       `;
     }
@@ -867,37 +1045,14 @@
     });
 
     // 3. Ting Waits Helper Bar
-    const tingBar = $('ting-helper-bar');
-    const tingHints = m.selfActions?.tingHints || {};
-    let waitsToShow = m.myTingWaits || [];
-
-    if (isMyTurn && state.selectedTileId) {
-      const selTile = (me.hand || []).find((t) => t.id === state.selectedTileId);
-      if (selTile && tingHints[selTile.code]) {
-        waitsToShow = tingHints[selTile.code];
-      }
-    }
-
-    if (waitsToShow.length > 0) {
-      tingBar.classList.remove('hidden');
-      tingBar.innerHTML = `
-        <strong>🀄 听牌胡张提示：</strong>
-        <div class="ting-waits-tiles">
-          ${waitsToShow
-            .slice(0, 12)
-            .map((code) => `<div class="mj-tile xs">${window.TilesUI.getTileSVG(code)}</div>`)
-            .join('')}
-          ${waitsToShow.length > 12 ? `<span>等 ${waitsToShow.length} 种万法皆胡！</span>` : ''}
-        </div>
-      `;
-    } else {
-      tingBar.classList.add('hidden');
-    }
+    state.currentTingHints = m.selfActions?.tingHints || {};
+    state.isMyTurnActive = isMyTurn;
+    updateTingBarAndDiscardCTA(me, m);
 
     // 4. Action Orbs (胡 / 杠 / 碰 / 吃 / 过)
     renderActionOrbs(m);
 
-    // 5. Self Melds + Hand Tiles
+    // 5. Self Melds + Dou-Dizhu / QQ-Mahjong Stacked Hand Tiles
     $('self-melds-area').innerHTML = renderMeldGroupsHTML(me.melds);
 
     const handTiles = me.hand || [];
@@ -916,41 +1071,252 @@
       }
     }
     const orderedHand = drawnTile ? [...regularTiles, drawnTile] : regularTiles;
+    const tingHints = state.currentTingHints;
 
-    $('self-hand-area').innerHTML = orderedHand
-      .map((t) => {
+    const handArea = $('self-hand-area');
+    handArea.innerHTML = orderedHand
+      .map((t, idx) => {
         const isSelected = state.selectedTileId === t.id;
         const isDrawnGap = drawnTile && t.id === drawnTile.id && regularTiles.length > 0;
         const hasTingTip = isMyTurn && Boolean(tingHints[t.code]);
         return `
           <div class="mj-tile ${isMyTurn ? 'interactive' : ''} ${isSelected ? 'selected' : ''} ${isDrawnGap ? 'drawn-gap' : ''}"
+               style="--stack-z:${idx + 1};"
                data-tile-id="${t.id}"
+               data-tile-code="${esc(t.code)}"
+               data-tile-name="${esc(t.name)}"
                title="${esc(t.name)}${hasTingTip ? '（打出此牌即可听牌）' : ''}">
+            ${window.TilesUI.getTileCornerPipHTML(t.code)}
             ${hasTingTip ? '<span class="ting-tip-badge">听</span>' : ''}
+            <span class="swipe-release-badge">松手出牌</span>
             ${window.TilesUI.getTileSVG(t.code)}
           </div>
         `;
       })
       .join('');
 
-    $('btn-confirm-discard').classList.toggle('hidden', !(isMyTurn && state.selectedTileId !== null));
+    updateTingBarAndDiscardCTA(me, m);
+    requestAnimationFrame(applyHandDynamicOverlap);
+  }
 
-    if (isMyTurn) {
-      $('self-hand-area').querySelectorAll('.mj-tile.interactive').forEach((tileEl) => {
-        tileEl.addEventListener('click', () => {
-          const tid = Number(tileEl.dataset.tileId);
-          if (state.selectedTileId === tid) {
-            // Second click discards!
-            wsSend({ type: 'discard', tileId: tid });
-            state.selectedTileId = null;
-          } else {
-            window.MahjongAudio.playClick();
-            state.selectedTileId = tid;
-            renderSelfZone(me, m);
-          }
-        });
+  function updateTingBarAndDiscardCTA(me, m) {
+    const isMyTurn = state.isMyTurnActive;
+    const tingHints = state.currentTingHints || {};
+    const handTiles = me?.hand || [];
+    const selectedObj = handTiles.find((t) => t.id === state.selectedTileId);
+
+    // Update Discard Button Text & Visibility
+    const discardBtn = $('btn-confirm-discard');
+    if (discardBtn) {
+      if (isMyTurn && selectedObj) {
+        discardBtn.textContent = `出牌 · ${selectedObj.name}`;
+        discardBtn.classList.remove('hidden');
+      } else {
+        discardBtn.classList.add('hidden');
+      }
+    }
+
+    // Update Ting Waits Helper Bar
+    const tingBar = $('ting-helper-bar');
+    if (!tingBar) return;
+    let waitsToShow = m?.myTingWaits || [];
+    if (isMyTurn && selectedObj && tingHints[selectedObj.code]) {
+      waitsToShow = tingHints[selectedObj.code];
+    }
+
+    if (waitsToShow.length > 0) {
+      tingBar.classList.remove('hidden');
+      tingBar.innerHTML = `
+        <strong>🀄 听：</strong>
+        <div class="ting-waits-tiles">
+          ${waitsToShow
+            .slice(0, 10)
+            .map((code) => `<div class="mj-tile xs">${window.TilesUI.getTileSVG(code)}</div>`)
+            .join('')}
+          ${waitsToShow.length > 10 ? `<span>等${waitsToShow.length}种</span>` : ''}
+        </div>
+      `;
+    } else {
+      tingBar.classList.add('hidden');
+    }
+  }
+
+  /**
+   * Dou-Dizhu / QQ-Mahjong Mobile Dynamic Single-Row Overlapping Stack:
+   * Keeps tiles large & thumb-friendly while overlapping smoothly when 10~14 tiles exceed screen width,
+   * and spreading back out naturally as the player Chi/Peng/Gangs!
+   */
+  function applyHandDynamicOverlap() {
+    const handArea = $('self-hand-area');
+    if (!handArea) return;
+    const tiles = Array.from(handArea.querySelectorAll('.mj-tile'));
+    if (tiles.length <= 1) {
+      handArea.classList.remove('is-overlapped');
+      handArea.style.setProperty('--tile-overlap', '4px');
+      return;
+    }
+
+    const rackRow = handArea.parentElement;
+    const meldsEl = $('self-melds-area');
+    const isStackedColumn = rackRow && getComputedStyle(rackRow).flexDirection === 'column';
+    const meldsWidth =
+      !isStackedColumn && meldsEl && meldsEl.children.length > 0 ? meldsEl.offsetWidth + 12 : 0;
+    const availW = Math.max(240, (rackRow ? rackRow.clientWidth : window.innerWidth) - meldsWidth - 10);
+
+    const tileW = tiles[0].offsetWidth || 46;
+    const hasDrawnGap = tiles.some((el) => el.classList.contains('drawn-gap'));
+    const hasSelected = tiles.some((el) => el.classList.contains('selected'));
+    const extraSpace = (hasDrawnGap ? 8 : 0) + (hasSelected ? 12 : 0);
+
+    const naturalGap = window.innerWidth <= 768 ? 2 : 4;
+    const naturalTotal = tiles.length * tileW + (tiles.length - 1) * naturalGap + extraSpace;
+
+    if (naturalTotal <= availW) {
+      handArea.classList.remove('is-overlapped');
+      handArea.style.setProperty('--tile-overlap', `${naturalGap}px`);
+    } else {
+      const step = (availW - tileW - extraSpace) / (tiles.length - 1);
+      const overlap = Math.max(-Math.round(tileW * 0.54), Math.floor(step - tileW));
+      handArea.classList.add('is-overlapped');
+      handArea.style.setProperty('--tile-overlap', `${overlap}px`);
+    }
+  }
+
+  function selectHandTileInPlace(tileId) {
+    state.selectedTileId = tileId;
+    const handArea = $('self-hand-area');
+    if (handArea) {
+      handArea.querySelectorAll('.mj-tile').forEach((el) => {
+        el.classList.toggle('selected', Number(el.dataset.tileId) === tileId);
       });
     }
+    const m = state.room?.match;
+    const me = m ? m.players[m.viewerSeat] : null;
+    if (me && m) updateTingBarAndDiscardCTA(me, m);
+    applyHandDynamicOverlap();
+  }
+
+  /**
+   * Unified Mobile Touch & Mouse Gesture Engine on #self-hand-area:
+   * 1. Horizontal thumb slide / scrub smoothly previews & selects tiles (斗地主滑动选牌)
+   * 2. Swipe / drag upward >= 28px releases to discard immediately (QQ麻将上滑出牌)
+   * 3. Tap once to select & expand, tap selected tile again to discard (双击/连点出牌)
+   */
+  function bindHandTouchGestures() {
+    const handArea = $('self-hand-area');
+    if (!handArea) return;
+
+    let gesture = null;
+
+    handArea.addEventListener('pointerdown', (e) => {
+      if (!state.isMyTurnActive) return;
+      const tileEl = e.target.closest('.mj-tile.interactive');
+      if (!tileEl) return;
+
+      e.preventDefault();
+      try {
+        handArea.setPointerCapture(e.pointerId);
+      } catch (_) {}
+
+      const tid = Number(tileEl.dataset.tileId);
+      const wasAlreadySelected = state.selectedTileId === tid;
+
+      gesture = {
+        pointerId: e.pointerId,
+        startX: e.clientX,
+        startY: e.clientY,
+        rectMidY: tileEl.getBoundingClientRect().top + tileEl.offsetHeight * 0.55,
+        startTileId: tid,
+        activeTileId: tid,
+        wasAlreadySelected,
+        didScrub: false,
+        isPullingUp: false
+      };
+
+      if (!wasAlreadySelected) {
+        window.MahjongAudio.playClick();
+        selectHandTileInPlace(tid);
+      }
+    });
+
+    handArea.addEventListener('pointermove', (e) => {
+      if (!gesture || e.pointerId !== gesture.pointerId || !state.isMyTurnActive) return;
+      const dx = e.clientX - gesture.startX;
+      const dy = e.clientY - gesture.startY;
+
+      // Check Upward Swipe-to-Discard Threshold (QQ麻将上滑出牌)
+      if (dy < -26 && Math.abs(dy) > Math.abs(dx) * 0.75) {
+        if (!gesture.isPullingUp) {
+          gesture.isPullingUp = true;
+          handArea.querySelectorAll('.mj-tile').forEach((el) => {
+            el.classList.toggle('pulling-discard', Number(el.dataset.tileId) === gesture.activeTileId);
+          });
+        }
+        return;
+      }
+
+      if (gesture.isPullingUp) {
+        gesture.isPullingUp = false;
+        handArea.querySelectorAll('.mj-tile.pulling-discard').forEach((el) => {
+          el.classList.remove('pulling-discard');
+        });
+      }
+
+      // Horizontal Scrub Across Stacked Tiles (斗地主滑动选牌)
+      if (Math.abs(dx) > 8) {
+        // Temporarily hide pointer-capture distortion by hit-testing against tile bounding boxes!
+        const tiles = Array.from(handArea.querySelectorAll('.mj-tile.interactive'));
+        let hitTile = null;
+        // Iterate from rightmost (highest z-index in stack!) to leftmost
+        for (let i = tiles.length - 1; i >= 0; i--) {
+          const r = tiles[i].getBoundingClientRect();
+          if (e.clientX >= r.left && e.clientX <= r.right) {
+            hitTile = tiles[i];
+            break;
+          }
+        }
+        if (hitTile) {
+          const hitId = Number(hitTile.dataset.tileId);
+          if (hitId !== gesture.activeTileId) {
+            gesture.didScrub = true;
+            gesture.activeTileId = hitId;
+            window.MahjongAudio.playClick();
+            selectHandTileInPlace(hitId);
+          }
+        }
+      }
+    });
+
+    function finishGesture(e, cancelled) {
+      if (!gesture || e.pointerId !== gesture.pointerId) return;
+      const g = gesture;
+      gesture = null;
+
+      handArea.querySelectorAll('.mj-tile.pulling-discard').forEach((el) => {
+        el.classList.remove('pulling-discard');
+      });
+
+      if (cancelled || !state.isMyTurnActive) return;
+
+      const dx = e.clientX - g.startX;
+      const dy = e.clientY - g.startY;
+
+      // 1. Released while pulling upward -> Instant Discard!
+      if (g.isPullingUp || (dy < -28 && Math.abs(dy) > Math.abs(dx) * 0.75)) {
+        wsSend({ type: 'discard', tileId: g.activeTileId });
+        state.selectedTileId = null;
+        return;
+      }
+
+      // 2. Clean second tap on the already-selected tile -> Instant Discard!
+      if (!g.didScrub && g.wasAlreadySelected && Math.hypot(dx, dy) < 14) {
+        wsSend({ type: 'discard', tileId: g.startTileId });
+        state.selectedTileId = null;
+      }
+    }
+
+    handArea.addEventListener('pointerup', (e) => finishGesture(e, false));
+    handArea.addEventListener('pointercancel', (e) => finishGesture(e, true));
   }
 
   function renderActionOrbs(m) {
@@ -2037,6 +2403,22 @@
       });
     });
 
+    // Mobile Lobby Bottom Navigation Tabs
+    const mobLobbyNav = $('lobby-mobile-nav');
+    if (mobLobbyNav) {
+      const lobbyEl = $('view-lobby');
+      lobbyEl.dataset.mobTab = 'play';
+      mobLobbyNav.querySelectorAll('.mob-nav-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          window.MahjongAudio.playClick();
+          mobLobbyNav.querySelectorAll('.mob-nav-btn').forEach((b) => b.classList.remove('active'));
+          btn.classList.add('active');
+          lobbyEl.dataset.mobTab = btn.dataset.mobLobby;
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        });
+      });
+    }
+
     // Lobby Chat
     $('form-lobby-chat').addEventListener('submit', (e) => {
       e.preventDefault();
@@ -2120,6 +2502,24 @@
       if (!text) return;
       wsSend({ type: 'room_chat', text });
       $('input-game-chat').value = '';
+    });
+
+    // Bind Dou-Dizhu / QQ-Mahjong Touch Gestures & Discard River Full History Inspector
+    bindHandTouchGestures();
+    ['river-rel-0', 'river-rel-1', 'river-rel-2', 'river-rel-3'].forEach((rid) => {
+      const rEl = $(rid);
+      if (rEl) {
+        rEl.addEventListener('click', () => {
+          window.MahjongAudio.playClick();
+          openDiscardHistoryModal();
+        });
+      }
+    });
+    window.addEventListener('resize', () => {
+      requestAnimationFrame(() => {
+        applyHandDynamicOverlap();
+        if (state.room?.match) renderGameArena();
+      });
     });
   }
 

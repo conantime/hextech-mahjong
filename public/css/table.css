@@ -1,6 +1,7 @@
 /* ================= 4-PLAYER VELVET-JADE & HEXTECH MAHJONG TABLE ================= */
 #view-game.active {
   height: 100vh;
+  height: 100dvh;
   overflow: hidden;
 }
 
@@ -8,6 +9,7 @@
   position: relative;
   width: 100%;
   height: 100vh;
+  height: 100dvh;
   display: flex;
   flex-direction: column;
   background: radial-gradient(circle at 50% 45%, #0d2224 0%, #050b10 100%);
@@ -176,6 +178,161 @@
 
 .mj-tile.drawn-gap {
   margin-left: 16px;
+}
+
+/* Dou-Dizhu Style Corner Index Pip (auto-shown when hand tiles overlap!) */
+.tile-corner-pip {
+  display: none;
+  position: absolute;
+  top: 2px;
+  left: 2.5px;
+  flex-direction: column;
+  align-items: center;
+  line-height: 0.95;
+  padding: 1px 2px;
+  border-radius: 3px;
+  background: rgba(255, 254, 249, 0.92);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12);
+  pointer-events: none;
+  z-index: 2;
+}
+.tile-corner-pip b {
+  font-size: 0.68rem;
+  font-weight: 900;
+}
+.tile-corner-pip i {
+  font-style: normal;
+  font-size: 0.5rem;
+  font-weight: 800;
+}
+.tile-corner-pip.pip-red { color: #c81e32; }
+.tile-corner-pip.pip-green { color: #0d7a52; }
+.tile-corner-pip.pip-blue { color: #1c4ed8; }
+.tile-corner-pip.pip-ink { color: #161c24; }
+
+.self-hand-area.is-overlapped .tile-corner-pip {
+  display: inline-flex;
+}
+
+/* Swipe-Up Release Badge ("松手出牌") */
+.swipe-release-badge {
+  display: none;
+  position: absolute;
+  top: -22px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 2px 7px;
+  border-radius: 99px;
+  background: linear-gradient(180deg, #34d399, #059669);
+  border: 1px solid #ecfdf5;
+  color: #fff;
+  font-size: 0.62rem;
+  font-weight: 900;
+  white-space: nowrap;
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.55);
+  pointer-events: none;
+}
+
+.mj-tile.pulling-discard {
+  z-index: 45 !important;
+  transform: translateY(-32px) scale(1.1) !important;
+  border-color: #34d399 !important;
+  box-shadow:
+    0 0 24px rgba(52, 211, 153, 0.9),
+    0 18px 28px rgba(0, 0, 0, 0.7) !important;
+}
+
+.mj-tile.pulling-discard .swipe-release-badge {
+  display: inline-block;
+}
+
+/* 3D Physical Stacked Tiles in Discard River */
+.mj-tile.river-stack-d2 {
+  transform: translateY(-2px);
+  box-shadow:
+    inset 0 1px 0 #ffffff,
+    0 2px 0 #d8ccb0,
+    0 3.5px 0 #0e6f56,
+    1.5px 5.5px 0 #efe8d5,
+    1.5px 7.5px 0 #084a39,
+    0 9px 12px rgba(0, 0, 0, 0.52) !important;
+}
+
+.mj-tile.river-stack-d3,
+.mj-tile.folded-river-pile {
+  transform: translateY(-3px);
+  box-shadow:
+    inset 0 1px 0 #ffffff,
+    0 2px 0 #d8ccb0,
+    0 3.5px 0 #0e6f56,
+    1.5px 5px 0 #f3ecda,
+    1.5px 6.5px 0 #0b5c47,
+    3px 8px 0 #e6dec8,
+    3px 9.5px 0 #063b2d,
+    0 11px 14px rgba(0, 0, 0, 0.58) !important;
+}
+
+.river-stack-badge {
+  position: absolute;
+  top: -6px;
+  right: -5px;
+  padding: 0 4px;
+  min-width: 15px;
+  height: 14px;
+  border-radius: 99px;
+  background: linear-gradient(180deg, #fde68a, #d97706);
+  border: 1px solid #fffbeb;
+  color: #231100;
+  font-size: 0.56rem;
+  font-weight: 900;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 3;
+  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.5);
+}
+
+.river-stack-badge.pile-badge {
+  background: linear-gradient(180deg, #a5f3fc, #0891b2);
+  color: #021c24;
+  border-color: #ecfeff;
+}
+
+/* QQ Mahjong Style Center Latest Discard Spotlight Callout */
+.center-discard-callout {
+  position: absolute;
+  top: 50%;
+  left: calc(50% + 82px);
+  transform: translateY(-50%);
+  z-index: 18;
+  padding: 6px 10px;
+  border-radius: 12px;
+  background: radial-gradient(circle, rgba(20, 33, 46, 0.96), rgba(8, 14, 21, 0.98));
+  border: 1.5px solid #fbbf24;
+  box-shadow: 0 0 24px rgba(251, 191, 36, 0.65), 0 12px 24px rgba(0, 0, 0, 0.75);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  pointer-events: none;
+  animation: orbPop 0.18s ease-out;
+}
+
+.callout-who {
+  font-size: 0.64rem;
+  color: var(--gold-light);
+  font-weight: 700;
+  max-width: 88px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.callout-name {
+  font-size: 0.68rem;
+  font-weight: 800;
+  color: #fef08a;
+  white-space: nowrap;
 }
 
 /* Golden '听' Tenpai Indicator Badge above discardable tiles */
@@ -400,10 +557,40 @@
   text-overflow: ellipsis;
 }
 
+.opp-sub-stats {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
 .opp-beans {
   font-size: 0.73rem;
   color: var(--gold-light);
   font-variant-numeric: tabular-nums;
+}
+
+.opp-hand-count-pill {
+  display: none;
+  font-size: 0.68rem;
+  font-weight: 700;
+  color: #a7f3d0;
+  background: rgba(16, 133, 101, 0.28);
+  border: 1px solid rgba(52, 211, 153, 0.4);
+  padding: 0 5px;
+  border-radius: 4px;
+}
+
+.opp-melds-wrap {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 3px;
+}
+
+.opp-top-backs {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex-wrap: wrap;
 }
 
 .opp-hex-pips {
@@ -462,6 +649,7 @@
 }
 
 .meld-group {
+  position: relative;
   display: inline-flex;
   align-items: center;
   gap: 2px;
@@ -469,6 +657,20 @@
   border-radius: 7px;
   background: rgba(0, 0, 0, 0.28);
   border: 1px solid rgba(223, 177, 91, 0.22);
+}
+
+.meld-tag {
+  position: absolute;
+  top: -7px;
+  left: 4px;
+  padding: 0 4px;
+  border-radius: 4px;
+  font-size: 0.56rem;
+  font-weight: 800;
+  background: #7e22ce;
+  color: #f3e8ff;
+  border: 1px solid rgba(233, 213, 255, 0.6);
+  z-index: 4;
 }
 
 /* ================= CENTER HEXTECH COMPASS & DISCARD RIVERS ================= */
@@ -573,8 +775,9 @@
   position: absolute;
   display: flex;
   flex-wrap: wrap;
-  gap: 3px;
+  gap: 4px;
   pointer-events: auto;
+  cursor: pointer;
 }
 
 .river-top {
@@ -610,6 +813,28 @@
 }
 
 /* ================= SELF BOTTOM ZONE & HEXTECH SKILL DOCK ================= */
+.self-floating-hud {
+  position: absolute;
+  bottom: 100%;
+  left: 0;
+  right: 0;
+  margin-bottom: 6px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  pointer-events: none;
+  z-index: 20;
+}
+
+.self-floating-hud > * {
+  pointer-events: auto;
+}
+
+.mobile-gesture-hint {
+  display: none;
+}
+
 .ting-helper-bar {
   display: inline-flex;
   align-items: center;
@@ -834,8 +1059,31 @@
 .self-hand-area {
   display: flex;
   align-items: flex-end;
-  gap: 4px;
-  padding-top: 18px;
+  flex-wrap: nowrap;
+  gap: 0;
+  padding-top: 20px;
+  touch-action: none;
+  --tile-overlap: 4px;
+}
+
+.self-hand-area .mj-tile {
+  z-index: var(--stack-z, 1);
+}
+
+.self-hand-area .mj-tile + .mj-tile {
+  margin-left: var(--tile-overlap, 4px);
+}
+
+.self-hand-area .mj-tile.drawn-gap {
+  margin-left: calc(var(--tile-overlap, 4px) + 12px);
+}
+
+.self-hand-area .mj-tile.selected {
+  z-index: 38 !important;
+}
+
+.self-hand-area.is-overlapped .mj-tile.selected + .mj-tile {
+  margin-left: calc(var(--tile-overlap, -16px) + 13px);
 }
 
 /* ================= HEXTECH AUGMENT FULL CARDS (DRAFT & CODEX) ================= */
@@ -1273,9 +1521,706 @@
   line-height: 1.45;
 }
 
-@media (max-width: 960px) {
-  .draft-cards-row { grid-template-columns: 1fr; max-height: 75vh; overflow-y: auto; }
-  .mj-tile { width: 42px; height: 60px; }
-  .hex-mini-card { width: 130px; }
-  .center-sanctum { width: 320px; height: 240px; }
+/* ================= TABLET & MOBILE MAHJONG TABLE ADAPTATION ================= */
+@media (max-width: 1024px) {
+  .mj-tile { width: 45px; height: 64px; }
+  .hex-mini-card { width: 148px; }
+  .center-sanctum { width: 390px; height: 270px; }
+}
+
+/* ------ A. MOBILE PORTRAIT PHONE LAYOUT (<= 768px) — ZERO OVERLAP GRID ------ */
+@media (max-width: 768px) {
+  .arena-hud {
+    height: auto;
+    min-height: 40px;
+    padding: calc(4px + env(safe-area-inset-top)) 8px 4px;
+    gap: 4px;
+  }
+
+  .hud-left,
+  .hud-right {
+    gap: 4px;
+  }
+
+  .hud-pill {
+    padding: 3px 8px;
+    font-size: 0.7rem;
+  }
+  .hud-pill .sep,
+  .hud-pill span:nth-child(3) {
+    display: none;
+  }
+
+  .btn-hud-metal {
+    padding: 4px 7px;
+    font-size: 0.7rem;
+  }
+
+  /* Shorten HUD button labels cleanly via compact text */
+  #btn-game-copy-link { font-size: 0.7rem; }
+
+  .hud-direction-plaque {
+    padding: 3px 8px;
+    font-size: 0.7rem;
+  }
+
+  .jade-table-frame {
+    margin: 2px 4px calc(4px + env(safe-area-inset-bottom));
+    padding: 4px;
+    border-radius: 16px;
+  }
+
+  /* Deterministic Non-Overlapping 4-Row CSS Grid on Mobile Portrait! */
+  .jade-table-felt {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-rows: auto auto minmax(120px, 1fr) auto;
+    grid-template-areas:
+      "top-opp   top-opp"
+      "left-opp  right-opp"
+      "sanctum   sanctum"
+      "self-zone self-zone";
+    gap: 4px 6px;
+    padding: 6px;
+    border-radius: 13px;
+  }
+
+  .jade-table-felt::before {
+    inset: 4px;
+  }
+
+  /* Reset absolute positioning on all 4 seat zones + center sanctum */
+  .seat-zone,
+  .seat-top,
+  .seat-left,
+  .seat-right,
+  .seat-bottom,
+  .center-sanctum {
+    position: relative;
+    top: auto;
+    left: auto;
+    right: auto;
+    bottom: auto;
+    transform: none;
+    width: 100%;
+    height: auto;
+  }
+
+  .seat-top {
+    grid-area: top-opp;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+
+  .seat-left {
+    grid-area: left-opp;
+    align-items: stretch;
+    gap: 3px;
+  }
+
+  .seat-right {
+    grid-area: right-opp;
+    align-items: stretch;
+    gap: 3px;
+  }
+
+  .seat-bottom {
+    grid-area: self-zone;
+    gap: 5px;
+  }
+
+  /* Compact Opponent Plaques with explicit 🀫 hand count pill */
+  .opp-plaque {
+    min-width: 0;
+    width: 100%;
+    padding: 4px 7px;
+    gap: 6px;
+    border-radius: 9px;
+  }
+
+  .seat-top .opp-plaque {
+    width: auto;
+    max-width: 100%;
+  }
+
+  .opp-avatar {
+    width: 28px;
+    height: 28px;
+    font-size: 0.98rem;
+    border-radius: 7px;
+    flex-shrink: 0;
+  }
+
+  .opp-wind-tag {
+    width: 14px;
+    height: 14px;
+    font-size: 0.56rem;
+  }
+
+  .opp-name {
+    font-size: 0.74rem;
+    max-width: 96px;
+  }
+
+  .opp-beans { font-size: 0.66rem; }
+  .opp-hand-count-pill { display: inline-block; }
+
+  /* Hide bulky 13 standing jade tile backs during play (keep melds & settlement revealed hands!) */
+  .opp-side-backs.concealed-only,
+  .opp-top-backs.concealed-only {
+    display: none;
+  }
+
+  .opp-side-stack,
+  .opp-tiles-row {
+    gap: 3px;
+    justify-content: center;
+  }
+
+  .opp-melds-wrap .mj-tile.sm {
+    width: 21px;
+    height: 30px;
+    padding: 1.5px;
+    border-radius: 4px;
+    box-shadow: 0 2px 0 #0e6f56, 0 3px 5px rgba(0, 0, 0, 0.4);
+  }
+  .opp-melds-wrap .mj-tile-back {
+    width: 18px;
+    height: 26px;
+  }
+
+  /* Center Sanctum: Clean 3x3 Cross Grid for 4 Discard Rivers + Compass */
+  .center-sanctum {
+    grid-area: sanctum;
+    align-self: stretch;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    grid-template-rows: auto auto auto;
+    grid-template-areas:
+      "r-top    r-top     r-top"
+      "r-left   compass   r-right"
+      "r-bottom r-bottom  r-bottom";
+    align-content: center;
+    align-items: center;
+    gap: 4px;
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  .hex-compass {
+    grid-area: compass;
+    position: relative;
+    top: auto;
+    left: auto;
+    transform: none;
+    width: 82px;
+    height: 82px;
+    border-radius: 16px;
+  }
+
+  .compass-wind {
+    width: 17px;
+    height: 17px;
+    font-size: 0.62rem;
+    border-radius: 4px;
+  }
+  .wind-top { top: 3px; }
+  .wind-bottom { bottom: 3px; }
+  .wind-left { left: 3px; }
+  .wind-right { right: 3px; }
+
+  .wall-remain-label { font-size: 0.56rem; }
+  .compass-timer { font-size: 0.96rem; }
+  .compass-dir-tag { display: none; }
+
+  .discard-river,
+  .river-top,
+  .river-bottom,
+  .river-left,
+  .river-right {
+    position: relative;
+    top: auto;
+    bottom: auto;
+    left: auto;
+    right: auto;
+    transform: none;
+    width: 100%;
+    gap: 2px;
+    max-height: 66px;
+    overflow-y: auto;
+  }
+
+  .river-top { grid-area: r-top; justify-content: center; }
+  .river-bottom { grid-area: r-bottom; justify-content: center; }
+  .river-left { grid-area: r-left; justify-content: flex-end; max-height: 92px; }
+  .river-right { grid-area: r-right; justify-content: flex-start; max-height: 92px; }
+
+  /* Crisp Mini Discard River Tiles on Mobile */
+  .discard-river .mj-tile.xs {
+    width: 21px;
+    height: 30px;
+    padding: 1.5px;
+    border-radius: 3.5px;
+    box-shadow:
+      inset 0 0.5px 0 #fff,
+      0 2px 0 #0e6f56,
+      0 3px 5px rgba(0, 0, 0, 0.4);
+  }
+
+  /* Bottom Self Zone: Ergonomic Thumb Layout */
+  .ting-helper-bar {
+    padding: 3px 10px;
+    font-size: 0.7rem;
+    max-width: 100%;
+    overflow-x: auto;
+  }
+  .ting-helper-bar .mj-tile.xs {
+    width: 20px;
+    height: 28px;
+  }
+
+  .mahjong-action-bar {
+    gap: 10px;
+    padding: 2px 8px;
+  }
+  .action-orb {
+    width: 48px;
+    height: 48px;
+    font-size: 1.22rem;
+  }
+  .action-orb.orb-hu {
+    width: 56px;
+    height: 56px;
+    font-size: 1.45rem;
+  }
+  .action-orb.orb-pass {
+    width: 40px;
+    height: 40px;
+    font-size: 0.9rem;
+  }
+
+  /* Reorder Self Command Row into 2 sleek mobile rows:
+     1) Self player mini bar + golden Discard CTA button
+     2) 3-column full-width Hextech Skill Capsules */
+  .self-command-row {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    grid-template-areas:
+      "plaque  cta"
+      "hexdock hexdock";
+    align-items: center;
+    gap: 5px;
+    width: 100%;
+  }
+
+  .self-player-plaque {
+    grid-area: plaque;
+    padding: 4px 8px;
+    gap: 7px;
+    border-radius: 9px;
+    min-width: 0;
+  }
+  .self-player-plaque .opp-name {
+    max-width: 150px;
+  }
+
+  .self-discard-cta {
+    grid-area: cta;
+  }
+  .btn-discard-tile {
+    padding: 7px 12px;
+    font-size: 0.8rem;
+    border-radius: 8px;
+    white-space: nowrap;
+  }
+
+  .hex-dock-wrapper {
+    grid-area: hexdock;
+    width: 100%;
+    gap: 2px;
+  }
+  .hex-dock-label {
+    display: none;
+  }
+
+  .self-hex-dock {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 5px;
+    width: 100%;
+  }
+
+  .hex-mini-card {
+    width: 100%;
+    padding: 5px 6px;
+    gap: 5px;
+    border-radius: 8px;
+  }
+
+  .hex-mini-icon {
+    width: 24px;
+    height: 24px;
+    border-radius: 6px;
+  }
+  .hex-mini-icon svg {
+    width: 16px;
+    height: 16px;
+  }
+  .hex-mini-title {
+    font-size: 0.73rem;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .hex-mini-sub {
+    font-size: 0.58rem;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  /* Compact Stacked Melds & Dou-Dizhu / QQ-Mahjong Single-Row Stacked Hand Rack on Mobile! */
+  .opp-melds-wrap .meld-peng .mj-tile.sm + .mj-tile.sm,
+  .opp-melds-wrap .meld-gang .mj-tile.sm + .mj-tile.sm,
+  .opp-melds-wrap .meld-angang .mj-tile.sm + .mj-tile.sm,
+  .opp-melds-wrap .meld-angang .mj-tile-back + .mj-tile-back,
+  .opp-melds-wrap .meld-angang .mj-tile-back + .mj-tile.sm {
+    margin-left: -9px;
+  }
+
+  .self-melds-area .meld-peng .mj-tile.sm + .mj-tile.sm,
+  .self-melds-area .meld-gang .mj-tile.sm + .mj-tile.sm,
+  .self-melds-area .meld-angang .mj-tile.sm + .mj-tile.sm,
+  .self-melds-area .meld-angang .mj-tile-back + .mj-tile-back,
+  .self-melds-area .meld-angang .mj-tile-back + .mj-tile.sm {
+    margin-left: -10px;
+  }
+
+  .center-discard-callout {
+    top: 50%;
+    left: 50%;
+    right: auto;
+    transform: translate(-50%, -50%);
+    padding: 5px 10px;
+    z-index: 24;
+  }
+
+  .discard-river,
+  .river-top,
+  .river-bottom {
+    overflow: visible;
+    max-height: none;
+    flex-wrap: nowrap;
+    gap: 3px;
+  }
+
+  .river-left,
+  .river-right {
+    overflow: visible;
+    max-height: none;
+    flex-wrap: wrap;
+    max-width: 78px;
+    gap: 4px 3px;
+  }
+  .river-left { justify-self: end; }
+  .river-right { justify-self: start; }
+
+  .self-rack-row {
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    padding: 0 2px 2px;
+    width: 100%;
+    overflow: visible;
+  }
+
+  .self-melds-area {
+    flex-wrap: wrap;
+    justify-content: flex-start;
+    width: 100%;
+    gap: 4px;
+  }
+  .self-melds-area .mj-tile.sm {
+    width: 25px;
+    height: 36px;
+    padding: 1.5px;
+  }
+  .self-melds-area .mj-tile-back {
+    width: 21px;
+    height: 31px;
+  }
+
+  .self-hand-area {
+    display: flex;
+    flex-wrap: nowrap;
+    justify-content: center;
+    align-items: flex-end;
+    gap: 0;
+    padding-top: 18px;
+    padding-bottom: 2px;
+    width: 100%;
+  }
+
+  .self-hand-area .mj-tile {
+    width: 46px;
+    height: 66px;
+    padding: 3px;
+    border-radius: 7px;
+    box-shadow:
+      -2px 0 5px rgba(0, 0, 0, 0.28),
+      inset 0 1px 0 #ffffff,
+      0 2px 0 #cfc3a6,
+      0 4.5px 0 #0e6f56,
+      0 6px 0 #084a39,
+      0 8px 12px rgba(0, 0, 0, 0.5);
+  }
+
+  .self-hand-area .mj-tile.drawn-gap {
+    margin-left: calc(var(--tile-overlap, -16px) + 9px);
+  }
+
+  .self-hand-area .mj-tile.interactive:hover {
+    transform: translateY(-6px);
+  }
+
+  .self-hand-area .mj-tile.selected {
+    transform: translateY(-16px) scale(1.06) !important;
+  }
+
+  .mobile-gesture-hint {
+    display: block;
+    font-size: 0.62rem;
+    color: rgba(249, 228, 183, 0.65);
+    text-align: center;
+    letter-spacing: 0.02em;
+    line-height: 1.1;
+  }
+
+  .ting-tip-badge {
+    top: -10px;
+    font-size: 0.58rem;
+    padding: 0 4px;
+  }
+
+  /* Overlays on Mobile: Smooth Touch Scroll & Bottom-Sheet Ergonomics */
+  .arena-overlay {
+    align-items: flex-start;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    padding: calc(12px + env(safe-area-inset-top)) 10px calc(24px + env(safe-area-inset-bottom));
+  }
+
+  .draft-header h2 { font-size: 1.32rem; }
+  .draft-sub { font-size: 0.78rem; margin-bottom: 12px; }
+  .draft-cards-row {
+    grid-template-columns: 1fr;
+    gap: 12px;
+    max-height: none;
+    overflow: visible;
+  }
+
+  .hex-full-card {
+    padding: 14px 13px;
+    gap: 8px;
+  }
+  .hex-crest-box { width: 38px; height: 38px; }
+  .hex-crest-box svg { width: 22px; height: 22px; }
+  .hex-card-name { font-size: 1.05rem; }
+  .hex-spec-block { padding: 6px 8px; }
+  .hex-spec-text { font-size: 0.75rem; }
+
+  .counter-banner-overlay {
+    top: 46px;
+    width: 95%;
+  }
+  .counter-alert-card {
+    padding: 12px 14px;
+  }
+  .counter-alert-desc { font-size: 0.86rem; }
+
+  .skill-caster-box,
+  .settlement-box {
+    margin: auto 0 0;
+    padding: 16px 14px;
+    max-height: none;
+    border-radius: 16px;
+  }
+
+  .settle-title { font-size: 1.35rem; }
+  .settle-row-top {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+  }
+
+  #settlement-box > div:last-child {
+    flex-direction: column;
+  }
+  #settlement-box > div:last-child button {
+    width: 100%;
+  }
+
+  .battle-log-drawer {
+    left: 8px;
+    right: 8px;
+    top: 8px;
+    bottom: 8px;
+    width: auto;
+  }
+
+  .table-seal-fx {
+    padding: 10px 22px;
+  }
+  .seal-fx-main { font-size: 1.5rem; }
+}
+
+/* ------ B. MOBILE LANDSCAPE PHONE LAYOUT (e.g. 844x390 horizontal) ------ */
+@media (max-width: 960px) and (max-height: 540px) and (orientation: landscape) {
+  .arena-hud {
+    height: 34px;
+    min-height: 34px;
+    padding: 0 12px;
+  }
+  .btn-hud-metal,
+  .hud-pill,
+  .hud-direction-plaque {
+    padding: 2px 8px;
+    font-size: 0.7rem;
+  }
+
+  .jade-table-frame {
+    margin: 2px 6px 4px;
+    padding: 4px;
+    border-radius: 14px;
+  }
+
+  .jade-table-felt {
+    display: grid;
+    grid-template-columns: 150px minmax(0, 1fr) 150px;
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    grid-template-areas:
+      "left-opp  top-opp   right-opp"
+      "left-opp  sanctum   right-opp"
+      "self-zone self-zone self-zone";
+    gap: 3px 8px;
+    padding: 5px 8px;
+  }
+
+  .seat-zone,
+  .seat-top,
+  .seat-left,
+  .seat-right,
+  .seat-bottom,
+  .center-sanctum {
+    position: relative;
+    top: auto;
+    left: auto;
+    right: auto;
+    bottom: auto;
+    transform: none;
+    width: 100%;
+    height: auto;
+  }
+
+  .seat-top { grid-area: top-opp; justify-content: center; gap: 6px; }
+  .seat-left { grid-area: left-opp; justify-content: flex-start; gap: 4px; }
+  .seat-right { grid-area: right-opp; justify-content: flex-start; gap: 4px; }
+  .seat-bottom { grid-area: self-zone; gap: 3px; }
+
+  .opp-plaque { min-width: 0; padding: 4px 7px; gap: 6px; }
+  .opp-avatar { width: 26px; height: 26px; font-size: 0.9rem; }
+  .opp-name { font-size: 0.72rem; max-width: 85px; }
+  .opp-hand-count-pill { display: inline-block; }
+  .opp-side-backs.concealed-only,
+  .opp-top-backs.concealed-only { display: none; }
+
+  .center-sanctum {
+    grid-area: sanctum;
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    grid-template-rows: auto auto auto;
+    grid-template-areas:
+      "r-top    r-top     r-top"
+      "r-left   compass   r-right"
+      "r-bottom r-bottom  r-bottom";
+    align-items: center;
+    gap: 3px;
+  }
+
+  .hex-compass {
+    grid-area: compass;
+    position: relative;
+    top: auto;
+    left: auto;
+    transform: none;
+    width: 68px;
+    height: 68px;
+    border-radius: 14px;
+  }
+  .compass-wind { width: 15px; height: 15px; font-size: 0.56rem; }
+  .compass-timer { font-size: 0.85rem; }
+  .wall-remain-label { font-size: 0.52rem; }
+  .compass-dir-tag { display: none; }
+
+  .discard-river,
+  .river-top,
+  .river-bottom,
+  .river-left,
+  .river-right {
+    position: relative;
+    top: auto;
+    bottom: auto;
+    left: auto;
+    right: auto;
+    transform: none;
+    width: 100%;
+    gap: 2px;
+  }
+  .river-top { grid-area: r-top; justify-content: center; }
+  .river-bottom { grid-area: r-bottom; justify-content: center; }
+  .river-left { grid-area: r-left; justify-content: flex-end; }
+  .river-right { grid-area: r-right; justify-content: flex-start; }
+
+  .discard-river .mj-tile.xs {
+    width: 19px;
+    height: 27px;
+    padding: 1px;
+  }
+
+  .self-command-row {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .hex-dock-label { display: none; }
+  .self-hex-dock { display: flex; gap: 6px; }
+  .hex-mini-card { width: 126px; padding: 3px 6px; }
+  .hex-mini-icon { width: 22px; height: 22px; }
+
+  .self-rack-row {
+    flex-direction: row;
+    justify-content: center;
+    gap: 10px;
+    padding: 0;
+  }
+  .self-hand-area {
+    flex-wrap: nowrap;
+    padding-top: 6px;
+    gap: 3px;
+  }
+  .self-hand-area .mj-tile {
+    width: 34px;
+    height: 48px;
+    padding: 2px;
+  }
+  .self-hand-area .mj-tile.selected {
+    transform: translateY(-7px) !important;
+  }
+  .arena-overlay {
+    align-items: flex-start;
+    overflow-y: auto;
+  }
 }
