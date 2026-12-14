@@ -1,5 +1,7 @@
 # 海克斯欢乐雀阁 (Hextech QQ Mahjong)
 
+[![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/conantime/hextech-mahjong)
+
 四人实时联机网页麻将游戏 —— 融合 **QQ大众欢乐麻将（万法皆胡、无门槛）** 与 **英雄联盟海克斯科技三选一技能牌**。
 
 ## 核心特性
