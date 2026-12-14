@@ -1,0 +1,562 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>海克斯欢乐雀阁 · 四人联机技能麻将</title>
+  <link rel="stylesheet" href="/css/main.css" />
+  <link rel="stylesheet" href="/css/table.css" />
+</head>
+<body>
+  <!-- Subtle Physical Material Grain Filter -->
+  <svg class="sr-svg-defs" aria-hidden="true">
+    <defs>
+      <filter id="velvet-grain">
+        <feTurbulence type="fractalNoise" baseFrequency="0.82" numOctaves="3" stitchTiles="stitch" />
+        <feColorMatrix type="saturate" values="0" />
+        <feComponentTransfer>
+          <feFuncA type="linear" slope="0.045" />
+        </feComponentTransfer>
+      </filter>
+      <linearGradient id="hex-gold-grad" x1="0%" y1="0%" x2="100%" y2="100%">
+        <stop offset="0%" stop-color="#f7dfb0" />
+        <stop offset="50%" stop-color="#d8a648" />
+        <stop offset="100%" stop-color="#8d6219" />
+      </linearGradient>
+      <linearGradient id="hex-cyan-grad" x1="0%" y1="0%" x2="100%" y2="100%">
+        <stop offset="0%" stop-color="#a5f3fc" />
+        <stop offset="50%" stop-color="#22d3ee" />
+        <stop offset="100%" stop-color="#0e7490" />
+      </linearGradient>
+    </defs>
+  </svg>
+  <div class="ambient-grain" aria-hidden="true"></div>
+
+  <!-- Toast Notifications -->
+  <div id="toast-container" class="toast-container"></div>
+
+  <!-- ================= 1. AUTH VIEW (EMAIL REGISTER / LOGIN) ================= -->
+  <section id="view-auth" class="view-screen active">
+    <div class="auth-stage">
+      <!-- Left Showcase Panel -->
+      <div class="auth-showcase">
+        <div class="brand-emblem">
+          <span class="emblem-seal">雀</span>
+          <div class="emblem-rings"></div>
+        </div>
+        <div class="showcase-eyebrow">ORIENTAL JADE × HEXTECH AUGMENTS</div>
+        <h1 class="showcase-title">海克斯欢乐雀阁</h1>
+        <p class="showcase-subtitle">
+          传承经典 <strong>QQ大众欢乐麻将</strong> 无门槛万法皆胡，融合 <strong>海克斯科技三选一技能牌</strong>。
+          四人实时联机对弈，每局限定抽取三张奇谋卡牌，于方寸玉牌间逆转乾坤。
+        </p>
+
+        <div id="auth-invite-banner" class="invite-plaque hidden">
+          <div class="invite-plaque-icon">🔗</div>
+          <div class="invite-plaque-body">
+            <div class="invite-plaque-title">好友邀您入座包厢 <span id="invite-room-code-label">#------</span></div>
+            <div id="invite-room-meta" class="invite-plaque-desc">完成邮箱注册或登录后，将自动为您直达该麻将包厢入座！</div>
+          </div>
+        </div>
+
+        <div class="showcase-cards-preview" id="auth-tile-showcase">
+          <!-- Populated dynamically with tactile 3D SVG tiles & Hex badges -->
+        </div>
+
+        <div class="feature-pillars">
+          <div class="pillar-item">
+            <span class="pillar-tag">胡法无界</span>
+            <p>鸡胡平胡、碰碰胡、七小对、清一色、十三幺、杠上开花、一炮多响，成牌即胡</p>
+          </div>
+          <div class="pillar-item">
+            <span class="pillar-tag">海克斯三卡</span>
+            <p>每局开场白银·黄金·棱彩三轮各抽1张，严格标注触发场景、时机与结果</p>
+          </div>
+          <div class="pillar-item">
+            <span class="pillar-tag">奇谋博弈</span>
+            <p>顺手牵羊、无懈可击反制、两极反转、移形换影互换牌型，平衡克制不失公平</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Right Auth Form Card -->
+      <div class="auth-panel obsidian-card">
+        <div class="card-corner tl"></div>
+        <div class="card-corner tr"></div>
+        <div class="card-corner bl"></div>
+        <div class="card-corner br"></div>
+
+        <div class="auth-tabs">
+          <button type="button" class="auth-tab active" data-auth-tab="register">邮箱注册入阁</button>
+          <button type="button" class="auth-tab" data-auth-tab="login">已有账号登录</button>
+        </div>
+
+        <!-- Register Form -->
+        <form id="form-register" class="auth-form">
+          <div class="form-field">
+            <label for="reg-email">注册邮箱</label>
+            <div class="input-with-action">
+              <input id="reg-email" type="email" placeholder="例如：player@qq.com" required autocomplete="email" />
+              <button type="button" id="btn-quick-demo-fill" class="mini-gold-btn" title="快速生成测试邮箱与信息，方便多开标签页联机测试">随机测试号</button>
+            </div>
+          </div>
+
+          <div class="form-field">
+            <label for="reg-nickname">雀士昵称</label>
+            <input id="reg-nickname" type="text" placeholder="2~16位个性昵称（如：雀圣阿狸）" minlength="2" maxlength="16" required />
+          </div>
+
+          <div class="form-field">
+            <label for="reg-password">登录密码</label>
+            <input id="reg-password" type="password" placeholder="至少 6 位密码" minlength="6" required autocomplete="new-password" />
+          </div>
+
+          <div class="form-field">
+            <label>专属守护徽记</label>
+            <div id="avatar-picker" class="avatar-picker"></div>
+          </div>
+
+          <div id="reg-error" class="form-error hidden"></div>
+
+          <button type="submit" class="btn-hex-primary btn-block">
+            <span>注册并领取 10,000 欢乐豆入场</span>
+          </button>
+        </form>
+
+        <!-- Login Form -->
+        <form id="form-login" class="auth-form hidden">
+          <div class="form-field">
+            <label for="login-email">邮箱地址</label>
+            <input id="login-email" type="email" placeholder="输入已注册的邮箱地址" required autocomplete="email" />
+          </div>
+
+          <div class="form-field">
+            <label for="login-password">登录密码</label>
+            <input id="login-password" type="password" placeholder="输入登录密码" required autocomplete="current-password" />
+          </div>
+
+          <div id="login-error" class="form-error hidden"></div>
+
+          <button type="submit" class="btn-hex-primary btn-block">
+            <span>进入海克斯雀阁大厅</span>
+          </button>
+        </form>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= 2. GRAND LOBBY VIEW ================= -->
+  <section id="view-lobby" class="view-screen">
+    <header class="top-bar">
+      <div class="top-brand">
+        <div class="brand-mini-seal">雀</div>
+        <div>
+          <div class="brand-title">海克斯欢乐雀阁</div>
+          <div class="brand-sub">QQ大众胡法 · 海克斯三卡博弈大厅</div>
+        </div>
+      </div>
+
+      <div class="top-actions">
+        <div class="user-pill">
+          <span id="nav-user-avatar" class="user-pill-avatar">🀄</span>
+          <div class="user-pill-info">
+            <div id="nav-user-name" class="user-pill-name">雀士</div>
+            <div id="nav-user-email" class="user-pill-email">player@qq.com</div>
+          </div>
+          <div class="beans-badge" title="当前持有欢乐豆">
+            <span class="bean-coin">◈</span>
+            <span id="nav-user-beans">10,000</span>
+            <span class="bean-unit">豆</span>
+          </div>
+          <button type="button" id="btn-relief-beans" class="btn-relief hidden" title="欢乐豆不足1000时免费领取5000救济金">领救济豆</button>
+        </div>
+
+        <button type="button" id="btn-open-codex" class="btn-hex-ghost">
+          <span>✦ 海克斯图鉴 (12)</span>
+        </button>
+        <button type="button" id="btn-toggle-sound" class="btn-icon-metal" title="音效开关">🔊</button>
+        <button type="button" id="btn-new-tab-account" class="btn-hex-ghost" title="在当前标签页登录另一个邮箱账号（适合单机多标签页测试4人联机）">切换本页账号</button>
+        <button type="button" id="btn-logout" class="btn-icon-metal" title="退出登录">退出</button>
+      </div>
+    </header>
+
+    <main class="lobby-grid">
+      <!-- Left Column: Matchmaking & Room Entry -->
+      <aside class="lobby-col lobby-col-left">
+        <!-- Quick Matchmaking Plaque -->
+        <div class="obsidian-card matchmake-card">
+          <div class="card-header-ornate">
+            <span class="ornate-dot"></span>
+            <h2>四人快速匹配</h2>
+            <span class="live-pill"><i class="pulse-dot"></i> 实时队列</span>
+          </div>
+
+          <p class="card-desc">系统自动撮合大厅内匹配雀士，满 4 人即刻开启海克斯三选一牌局。</p>
+
+          <div class="score-tier-selector" id="match-score-selector">
+            <button type="button" class="tier-chip" data-score="100">新手场 · 100底</button>
+            <button type="button" class="tier-chip active" data-score="200">大众场 · 200底</button>
+            <button type="button" class="tier-chip" data-score="500">大师场 · 500底</button>
+          </div>
+
+          <div id="queue-status-box" class="queue-radar-box hidden">
+            <div class="radar-spinner"></div>
+            <div class="queue-radar-info">
+              <div class="queue-count-line">正在寻觅牌友... <strong id="queue-count-num">1/4</strong></div>
+              <div class="queue-hint">若暂未凑齐4名真人，也可一键补齐海克斯AI即刻开战</div>
+            </div>
+          </div>
+
+          <div class="matchmake-btns">
+            <button type="button" id="btn-matchmake-toggle" class="btn-hex-primary btn-large">
+              <span>⚡ 开始快速匹配</span>
+            </button>
+            <button type="button" id="btn-matchmake-bots" class="btn-hex-cyan hidden">
+              <span>🤖 立即补齐AI开局</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Create Room & Join by Code -->
+        <div class="obsidian-card room-entry-card">
+          <div class="card-header-ornate">
+            <span class="ornate-dot"></span>
+            <h2>好友包厢与链接直达</h2>
+          </div>
+          <p class="card-desc">开设专属麻将包厢，一键复制邀请链接发送给好友，点击链接即可进入同一桌对局。</p>
+
+          <button type="button" id="btn-open-create-room" class="btn-jade-action btn-block">
+            <span>🀄 创建专属麻将房间</span>
+          </button>
+
+          <div class="divider-ornate"><span>或输入 6 位房间邀请码</span></div>
+
+          <form id="form-join-code" class="join-code-bar">
+            <input id="input-join-code" type="text" maxlength="8" placeholder="输入房间号 如 8F3K2A" />
+            <button type="submit" class="btn-hex-ghost">入座</button>
+          </form>
+        </div>
+      </aside>
+
+      <!-- Center Column: Active Rooms & Match Ticker -->
+      <section class="lobby-col lobby-col-center">
+        <div class="obsidian-card rooms-hall-card">
+          <div class="hall-header">
+            <div class="card-header-ornate">
+              <span class="ornate-dot"></span>
+              <h2>实时牌桌大厅</h2>
+            </div>
+            <div class="hall-stats">
+              <span>在线雀士 <strong id="stat-online-count">1</strong></span>
+              <span class="sep">|</span>
+              <span>公开包厢 <strong id="stat-room-count">0</strong></span>
+            </div>
+          </div>
+
+          <div id="rooms-list" class="rooms-list">
+            <!-- Populated dynamically -->
+          </div>
+        </div>
+
+        <div class="obsidian-card ticker-card">
+          <div class="card-header-ornate">
+            <span class="ornate-dot"></span>
+            <h2>雀阁胡牌战报</h2>
+          </div>
+          <div id="recent-matches-list" class="recent-matches-list"></div>
+        </div>
+      </section>
+
+      <!-- Right Column: Leaderboard / Online Users & Lobby Chat -->
+      <aside class="lobby-col lobby-col-right">
+        <div class="obsidian-card directory-card">
+          <div class="mini-tabs">
+            <button type="button" class="mini-tab active" data-dir-tab="online">在线雀士</button>
+            <button type="button" class="mini-tab" data-dir-tab="rank">欢乐豆风云榜</button>
+          </div>
+          <div id="directory-online" class="directory-list"></div>
+          <div id="directory-rank" class="directory-list hidden"></div>
+        </div>
+
+        <div class="obsidian-card chat-card">
+          <div class="card-header-ornate">
+            <span class="ornate-dot"></span>
+            <h2>雀阁茶馆畅聊</h2>
+          </div>
+          <div id="lobby-chat-log" class="chat-log"></div>
+          <form id="form-lobby-chat" class="chat-input-bar">
+            <input id="input-lobby-chat" type="text" maxlength="120" placeholder="在茶馆发言约局..." />
+            <button type="submit" class="btn-hex-ghost">发送</button>
+          </form>
+        </div>
+      </aside>
+    </main>
+  </section>
+
+  <!-- ================= 3. ROOM WAITING PAVILION VIEW ================= -->
+  <section id="view-room" class="view-screen">
+    <header class="top-bar">
+      <div class="top-brand">
+        <button type="button" id="btn-leave-waiting-room" class="btn-hex-ghost">← 返回大厅</button>
+        <div class="room-header-meta">
+          <span id="waiting-room-title" class="brand-title">雀局包厢</span>
+          <span id="waiting-room-badge" class="room-code-pill">房间号 #------</span>
+          <span id="waiting-room-score" class="score-pill">底分 200 豆</span>
+        </div>
+      </div>
+
+      <div class="top-actions">
+        <button type="button" id="btn-copy-invite-link" class="btn-hex-primary">
+          <span>🔗 复制房间邀请链接</span>
+        </button>
+        <button type="button" id="btn-room-switch-acct" class="btn-hex-ghost" title="在此浏览器标签页切换新账号测试入座">切换本页测试号</button>
+        <button type="button" id="btn-room-codex" class="btn-hex-ghost">✦ 技能图鉴</button>
+      </div>
+    </header>
+
+    <main class="waiting-stage">
+      <div class="waiting-left">
+        <!-- Invite Link Showcase Strip -->
+        <div class="obsidian-card invite-link-strip">
+          <div class="strip-label">好友直达链接</div>
+          <input id="waiting-invite-url" type="text" readonly class="invite-url-input" />
+          <button type="button" id="btn-copy-invite-url-inline" class="btn-hex-cyan">复制链接</button>
+        </div>
+
+        <!-- 4 Directional Seats Grid -->
+        <div id="waiting-seats-grid" class="waiting-seats-grid">
+          <!-- Populated dynamically with East / South / West / North architectural plaques -->
+        </div>
+
+        <div class="waiting-footer-controls">
+          <button type="button" id="btn-fill-all-bots" class="btn-hex-ghost">🤖 一键补齐AI陪练</button>
+          <button type="button" id="btn-toggle-ready" class="btn-jade-action hidden">准备就绪</button>
+          <button type="button" id="btn-start-match" class="btn-hex-primary btn-large">
+            <span>🀄 满员开局 · 开启海克斯选牌</span>
+          </button>
+        </div>
+      </div>
+
+      <aside class="waiting-right obsidian-card">
+        <div class="card-header-ornate">
+          <span class="ornate-dot"></span>
+          <h2>包厢语音快捷聊天</h2>
+        </div>
+        <div class="quick-phrases" id="waiting-quick-phrases">
+          <button type="button" class="phrase-chip">快点吧，我等得花儿都谢了！</button>
+          <button type="button" class="phrase-chip">复制链接拉朋友进来凑四缺一！</button>
+          <button type="button" class="phrase-chip">海克斯科技，震撼雀坛！</button>
+        </div>
+        <div id="waiting-chat-log" class="chat-log"></div>
+        <form id="form-waiting-chat" class="chat-input-bar">
+          <input id="input-waiting-chat" type="text" maxlength="120" placeholder="包厢内打招呼..." />
+          <button type="submit" class="btn-hex-ghost">发送</button>
+        </form>
+      </aside>
+    </main>
+  </section>
+
+  <!-- ================= 4. 4-PLAYER MAHJONG TABLE VIEW ================= -->
+  <section id="view-game" class="view-screen">
+    <div class="mahjong-arena">
+      <!-- Table Top HUD -->
+      <header class="arena-hud">
+        <div class="hud-left">
+          <button type="button" id="btn-game-leave" class="btn-hud-metal">退出牌局</button>
+          <div class="hud-pill">
+            <span>包厢 <strong id="game-room-code">#------</strong></span>
+            <span class="sep">·</span>
+            <span>底分 <strong id="game-base-score">200</strong></span>
+          </div>
+          <button type="button" id="btn-game-copy-link" class="btn-hud-metal" title="复制房间链接">🔗 房间链接</button>
+        </div>
+
+        <div id="hud-turn-direction" class="hud-direction-plaque">
+          <span class="dir-icon">↻</span>
+          <span class="dir-text">顺时针行牌</span>
+        </div>
+
+        <div class="hud-right">
+          <button type="button" id="btn-game-codex" class="btn-hud-metal">✦ 海克斯图鉴</button>
+          <button type="button" id="btn-game-log-toggle" class="btn-hud-metal">📜 战况记录</button>
+          <button type="button" id="btn-game-sound" class="btn-hud-metal">🔊</button>
+        </div>
+      </header>
+
+      <!-- Velvet-Jade Felt Table -->
+      <div class="jade-table-frame">
+        <div class="jade-table-felt">
+          <!-- Dramatic Action Calligraphic Seal Toast -->
+          <div id="table-seal-fx" class="table-seal-fx hidden"></div>
+
+          <!-- Top Opponent (对家 - Relative Offset 2) -->
+          <div class="seat-zone seat-top" id="seat-rel-2"></div>
+
+          <!-- Left Opponent (上家 - Relative Offset 3) -->
+          <div class="seat-zone seat-left" id="seat-rel-3"></div>
+
+          <!-- Right Opponent (下家 - Relative Offset 1) -->
+          <div class="seat-zone seat-right" id="seat-rel-1"></div>
+
+          <!-- Center Compass & 4 Discard Rivers -->
+          <div class="center-sanctum">
+            <div class="discard-river river-top" id="river-rel-2"></div>
+            <div class="discard-river river-left" id="river-rel-3"></div>
+            <div class="discard-river river-right" id="river-rel-1"></div>
+            <div class="discard-river river-bottom" id="river-rel-0"></div>
+
+            <!-- Hextech Octagonal Wind Compass -->
+            <div id="center-compass" class="hex-compass">
+              <div class="compass-ring"></div>
+              <div class="compass-wind wind-top" id="compass-wind-2">西</div>
+              <div class="compass-wind wind-left" id="compass-wind-3">北</div>
+              <div class="compass-wind wind-right" id="compass-wind-1">南</div>
+              <div class="compass-wind wind-bottom" id="compass-wind-0">东</div>
+
+              <div class="compass-core">
+                <div class="wall-remain-label">余牌 <strong id="compass-wall-count">83</strong></div>
+                <div id="compass-timer" class="compass-timer">25</div>
+                <div id="compass-dir-tag" class="compass-dir-tag">顺时针 ↻</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Bottom Self Zone (Relative Offset 0) -->
+          <div class="seat-zone seat-bottom" id="seat-rel-0">
+            <!-- Ting Waits Helper Bar -->
+            <div id="ting-helper-bar" class="ting-helper-bar hidden"></div>
+
+            <!-- Action Orbs (胡 / 杠 / 碰 / 吃 / 过) -->
+            <div id="mahjong-action-bar" class="mahjong-action-bar hidden"></div>
+
+            <!-- Self Info + 3 Hex Skill Cards Dock -->
+            <div class="self-command-row">
+              <div id="self-player-plaque" class="self-player-plaque"></div>
+
+              <div class="hex-dock-wrapper">
+                <div class="hex-dock-label">本局海克斯技能牌（限3张 · 点击查看场景/时机并施放）</div>
+                <div id="self-hex-dock" class="self-hex-dock"></div>
+              </div>
+
+              <div class="self-discard-cta">
+                <button type="button" id="btn-confirm-discard" class="btn-discard-tile hidden">打出选中牌</button>
+              </div>
+            </div>
+
+            <!-- Self Melds + 3D Ivory-Jade Hand Tiles -->
+            <div class="self-rack-row">
+              <div id="self-melds-area" class="self-melds-area"></div>
+              <div id="self-hand-area" class="self-hand-area"></div>
+            </div>
+          </div>
+
+          <!-- Collapsible Battle Log Drawer -->
+          <aside id="battle-log-drawer" class="battle-log-drawer hidden">
+            <div class="drawer-head">
+              <span>📜 牌局与海克斯实时战况</span>
+              <button type="button" id="btn-close-log-drawer" class="btn-close-x">✕</button>
+            </div>
+            <div id="battle-log-list" class="battle-log-list"></div>
+            <form id="form-game-chat" class="chat-input-bar">
+              <input id="input-game-chat" type="text" maxlength="100" placeholder="发送牌桌互动消息..." />
+              <button type="submit" class="btn-hex-ghost">发送</button>
+            </form>
+          </aside>
+        </div>
+      </div>
+
+      <!-- OVERLAY A: HEXTECH 3-ROUND AUGMENT DRAFT (海克斯三选一) -->
+      <div id="overlay-hex-draft" class="arena-overlay hidden">
+        <div class="draft-modal">
+          <div class="draft-header">
+            <div class="draft-eyebrow">HEXTECH AUGMENT SELECTION</div>
+            <h2 id="draft-round-title">海克斯赋能 · 第 1 / 3 轮</h2>
+            <p class="draft-sub">每局仅可抽取 <strong>3 张</strong> 海克斯技能牌。请仔细审视每张卡牌的<strong>触发场景、触发时机与触发结果</strong>。</p>
+          </div>
+          <div id="draft-cards-row" class="draft-cards-row"></div>
+          <div id="draft-waiting-hint" class="draft-waiting-hint hidden">
+            ✨ 你已完成全部 3 张海克斯技能牌构筑，等待其余雀士完成选牌...
+          </div>
+        </div>
+      </div>
+
+      <!-- OVERLAY B: 6s 【无懈可击】 COUNTERPLAY WINDOW -->
+      <div id="overlay-skill-counter" class="counter-banner-overlay hidden">
+        <div class="counter-alert-card">
+          <div class="counter-pulse-border"></div>
+          <div class="counter-header-tag">⚡ 海克斯技能响应窗口 · 可用【无懈可击】反制</div>
+          <div id="counter-alert-desc" class="counter-alert-desc"></div>
+          <div id="counter-actions-row" class="counter-actions-row"></div>
+        </div>
+      </div>
+
+      <!-- OVERLAY C: SKILL TARGET / TILE PICKER MODAL (顺手牵羊 / 移形换影 / 两极反转 / 观星占卜 / 五谷丰登 / 借尸还魂 / 偷梁换柱 / 借东风) -->
+      <div id="overlay-skill-caster" class="arena-overlay hidden">
+        <div id="skill-caster-box" class="obsidian-card skill-caster-box"></div>
+      </div>
+
+      <!-- OVERLAY D: SETTLEMENT MODAL (胡牌结算榜) -->
+      <div id="overlay-settlement" class="arena-overlay hidden">
+        <div id="settlement-box" class="obsidian-card settlement-box"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= GLOBAL MODALS (CREATE ROOM & HEXTECH CODEX) ================= -->
+  <div id="modal-create-room" class="global-modal hidden">
+    <div class="obsidian-card modal-dialog">
+      <div class="modal-head">
+        <h3>🀄 创建专属麻将包厢</h3>
+        <button type="button" class="btn-close-x" data-close-modal="modal-create-room">✕</button>
+      </div>
+      <form id="form-create-room" class="auth-form">
+        <div class="form-field">
+          <label for="create-room-name">包厢名称</label>
+          <input id="create-room-name" type="text" maxlength="20" placeholder="例如：周末海克斯雀神局" />
+        </div>
+        <div class="form-field">
+          <label>底分场次（欢乐豆）</label>
+          <div class="score-tier-selector" id="create-room-score">
+            <button type="button" class="tier-chip" data-create-score="100">100 欢乐豆</button>
+            <button type="button" class="tier-chip active" data-create-score="200">200 欢乐豆</button>
+            <button type="button" class="tier-chip" data-create-score="500">500 欢乐豆</button>
+          </div>
+        </div>
+        <div class="form-field checkbox-field">
+          <label class="checkbox-label">
+            <input id="create-room-private" type="checkbox" />
+            <span>设为私密包厢（不在大厅列表公开，仅凭邀请链接或房间号进入）</span>
+          </label>
+        </div>
+        <button type="submit" class="btn-hex-primary btn-block">
+          <span>立即开设包厢并生成邀请链接</span>
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- HEXTECH SKILL CODEX MODAL (12张海克斯技能全图鉴) -->
+  <div id="modal-codex" class="global-modal hidden">
+    <div class="obsidian-card codex-dialog">
+      <div class="modal-head">
+        <div>
+          <h3>✦ 海克斯麻将技能全图鉴（共12张 · 白银 / 黄金 / 棱彩）</h3>
+          <p class="modal-sub">每局开场每位玩家严格抽取 3 张技能牌，所有卡牌均明确标注触发场景、触发时机与触发结果</p>
+        </div>
+        <button type="button" class="btn-close-x" data-close-modal="modal-codex">✕</button>
+      </div>
+      <div class="codex-filter-tabs" id="codex-filter-tabs">
+        <button type="button" class="mini-tab active" data-codex-tier="all">全部技能 (12)</button>
+        <button type="button" class="mini-tab" data-codex-tier="silver">白银海克斯 (4)</button>
+        <button type="button" class="mini-tab" data-codex-tier="gold">黄金海克斯 (4)</button>
+        <button type="button" class="mini-tab" data-codex-tier="prismatic">棱彩海克斯 (4)</button>
+      </div>
+      <div id="codex-cards-grid" class="codex-cards-grid"></div>
+    </div>
+  </div>
+
+  <script src="/js/audio.js"></script>
+  <script src="/js/tiles-ui.js"></script>
+  <script src="/js/app.js"></script>
+</body>
+</html>

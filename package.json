@@ -1,0 +1,13 @@
+{
+  "name": "hextech-qq-mahjong",
+  "version": "1.0.0",
+  "description": "4-Player Online QQ Mahjong with LoL Hextech Skill Cards, Email Auth, Real-time Lobby, Matchmaking & Invite Rooms",
+  "main": "server.js",
+  "scripts": {
+    "start": "node --no-warnings server.js",
+    "test": "node --no-warnings tests/e2e.test.js"
+  },
+  "engines": {
+    "node": ">=22.5.0"
+  }
+}

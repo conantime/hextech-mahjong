@@ -1,0 +1,1281 @@
+/* ================= 4-PLAYER VELVET-JADE & HEXTECH MAHJONG TABLE ================= */
+#view-game.active {
+  height: 100vh;
+  overflow: hidden;
+}
+
+.mahjong-arena {
+  position: relative;
+  width: 100%;
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background: radial-gradient(circle at 50% 45%, #0d2224 0%, #050b10 100%);
+}
+
+.arena-hud {
+  height: 50px;
+  padding: 0 18px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: linear-gradient(180deg, rgba(6, 11, 17, 0.96) 0%, rgba(9, 16, 23, 0.85) 100%);
+  border-bottom: 1px solid rgba(223, 177, 91, 0.3);
+  z-index: 15;
+}
+
+.hud-left,
+.hud-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.hud-pill {
+  padding: 5px 12px;
+  border-radius: 99px;
+  background: rgba(15, 26, 36, 0.85);
+  border: 1px solid rgba(223, 177, 91, 0.3);
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+}
+
+.hud-pill strong {
+  color: var(--gold-light);
+}
+
+.btn-hud-metal {
+  padding: 6px 12px;
+  border-radius: 7px;
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--gold-light);
+  background: linear-gradient(180deg, rgba(30, 44, 58, 0.9), rgba(14, 23, 32, 0.95));
+  border: 1px solid rgba(223, 177, 91, 0.34);
+}
+
+.btn-hud-metal:hover {
+  border-color: var(--gold-light);
+}
+
+.hud-direction-plaque {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 16px;
+  border-radius: 99px;
+  font-size: 0.82rem;
+  font-weight: 800;
+  color: var(--gold-light);
+  background: rgba(223, 177, 91, 0.14);
+  border: 1px solid rgba(223, 177, 91, 0.45);
+  transition: all 0.35s ease;
+}
+
+.hud-direction-plaque.reversed {
+  color: #f0abfc;
+  background: linear-gradient(90deg, rgba(168, 85, 247, 0.25), rgba(34, 211, 238, 0.25));
+  border-color: #e879f9;
+  box-shadow: 0 0 18px rgba(217, 70, 239, 0.4);
+}
+
+/* Dark Walnut & Brushed Brass Outer Table Frame */
+.jade-table-frame {
+  flex: 1;
+  margin: 10px 14px 12px;
+  padding: 10px;
+  border-radius: 26px;
+  background: linear-gradient(145deg, #2a1e17 0%, #150f0c 50%, #241912 100%);
+  border: 2px solid rgba(223, 177, 91, 0.48);
+  box-shadow:
+    0 24px 60px rgba(0, 0, 0, 0.85),
+    inset 0 2px 4px rgba(255, 232, 185, 0.22),
+    inset 0 -4px 10px rgba(0, 0, 0, 0.8);
+  display: flex;
+  overflow: hidden;
+}
+
+/* Velvet Emerald Felt Surface */
+.jade-table-felt {
+  position: relative;
+  flex: 1;
+  border-radius: 18px;
+  background:
+    radial-gradient(ellipse 68% 60% at 50% 44%, #145e4d 0%, #0c4035 54%, #06251f 100%);
+  border: 1.5px solid rgba(223, 177, 91, 0.36);
+  box-shadow: inset 0 0 80px rgba(0, 0, 0, 0.65);
+  overflow: hidden;
+}
+
+/* Inner decorative brass inlay line on the felt */
+.jade-table-felt::before {
+  content: "";
+  position: absolute;
+  inset: 12px;
+  border-radius: 12px;
+  border: 1px solid rgba(223, 177, 91, 0.14);
+  pointer-events: none;
+}
+
+/* ================= 3D LAYERED IVORY-JADE MAHJONG TILES ================= */
+.mj-tile {
+  position: relative;
+  width: 52px;
+  height: 74px;
+  border-radius: 8px;
+  background: linear-gradient(180deg, #fffef9 0%, #f7f2e4 68%, #e8dfc9 100%);
+  border: 1px solid #d9ceb4;
+  /* Multi-layered 3D ivory bevel + thick emerald-jade backing slab + table contact shadow */
+  box-shadow:
+    inset 0 1.5px 0 #ffffff,
+    inset 0 -2px 3px rgba(166, 148, 114, 0.35),
+    0 3px 0 #cfc3a6,
+    0 6px 0 #0e6f56,
+    0 8px 0 #084a39,
+    0 12px 18px rgba(0, 0, 0, 0.52);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px;
+  transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.16s ease, filter 0.16s ease;
+  flex-shrink: 0;
+}
+
+.mj-tile svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.mj-tile.interactive {
+  cursor: pointer;
+}
+
+.mj-tile.interactive:hover {
+  transform: translateY(-9px);
+  box-shadow:
+    inset 0 1.5px 0 #ffffff,
+    0 3px 0 #cfc3a6,
+    0 6px 0 #128769,
+    0 8px 0 #084a39,
+    0 18px 24px rgba(0, 0, 0, 0.6),
+    0 0 14px rgba(249, 228, 183, 0.45);
+}
+
+.mj-tile.selected {
+  transform: translateY(-16px) !important;
+  border-color: #f59e0b;
+  box-shadow:
+    inset 0 1.5px 0 #ffffff,
+    0 3px 0 #e2c58a,
+    0 6px 0 #d97706,
+    0 8px 0 #92400e,
+    0 22px 28px rgba(0, 0, 0, 0.65),
+    0 0 20px rgba(251, 191, 36, 0.75) !important;
+}
+
+.mj-tile.drawn-gap {
+  margin-left: 16px;
+}
+
+/* Golden '听' Tenpai Indicator Badge above discardable tiles */
+.ting-tip-badge {
+  position: absolute;
+  top: -13px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 1px 6px;
+  border-radius: 99px;
+  background: linear-gradient(180deg, #fde68a, #d97706);
+  border: 1px solid #fffbeb;
+  color: #271300;
+  font-size: 0.66rem;
+  font-weight: 900;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.5);
+  pointer-events: none;
+}
+
+/* Smaller 3D Tiles for Melds & Discard River */
+.mj-tile.sm {
+  width: 34px;
+  height: 48px;
+  border-radius: 6px;
+  padding: 2.5px;
+  box-shadow:
+    inset 0 1px 0 #ffffff,
+    0 2px 0 #cfc3a6,
+    0 4px 0 #0e6f56,
+    0 5px 0 #084a39,
+    0 6px 10px rgba(0, 0, 0, 0.45);
+}
+
+.mj-tile.xs {
+  width: 28px;
+  height: 40px;
+  border-radius: 5px;
+  padding: 2px;
+  box-shadow:
+    inset 0 1px 0 #ffffff,
+    0 1.5px 0 #cfc3a6,
+    0 3px 0 #0e6f56,
+    0 5px 8px rgba(0, 0, 0, 0.42);
+}
+
+/* Upright Jade Back Tile (Opponent Concealed Hand & Concealed Kong backs) */
+.mj-tile-back {
+  width: 26px;
+  height: 38px;
+  border-radius: 5px;
+  background:
+    linear-gradient(145deg, #199473 0%, #0d6950 55%, #074534 100%);
+  border: 1px solid rgba(167, 243, 208, 0.45);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.35),
+    inset 0 0 0 2px rgba(6, 54, 41, 0.6),
+    0 3px 0 #052e22,
+    0 6px 10px rgba(0, 0, 0, 0.5);
+  position: relative;
+  flex-shrink: 0;
+}
+
+.mj-tile-back::after {
+  content: "";
+  position: absolute;
+  inset: 4px;
+  border-radius: 2px;
+  border: 1px solid rgba(249, 228, 183, 0.25);
+}
+
+.mj-tile-back.side {
+  width: 20px;
+  height: 30px;
+}
+
+/* Highlight latest discarded tile in river */
+.mj-tile.latest-discard {
+  outline: 2px solid #fbbf24;
+  box-shadow:
+    0 0 18px rgba(251, 191, 36, 0.9),
+    0 4px 0 #0e6f56,
+    0 8px 14px rgba(0, 0, 0, 0.6);
+  animation: latestPulse 1.1s ease-in-out infinite alternate;
+}
+
+.mj-tile.silenced-discard::after {
+  content: "禁";
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #7e22ce;
+  border: 1px solid #e9d5ff;
+  color: #fff;
+  font-size: 0.6rem;
+  font-weight: 800;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.mj-tile.claimed-ghost {
+  opacity: 0.32;
+  filter: grayscale(0.4);
+}
+
+@keyframes latestPulse {
+  from { transform: translateY(0); }
+  to { transform: translateY(-4px); }
+}
+
+/* ================= 4 DIRECTIONAL SEAT ZONES ================= */
+.seat-zone {
+  position: absolute;
+  z-index: 6;
+}
+
+.seat-top {
+  top: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.seat-left {
+  left: 18px;
+  top: 42%;
+  transform: translateY(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.seat-right {
+  right: 18px;
+  top: 42%;
+  transform: translateY(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 10px;
+}
+
+.seat-bottom {
+  bottom: 12px;
+  left: 18px;
+  right: 18px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  z-index: 9;
+}
+
+/* Opponent Plaque */
+.opp-plaque {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 12px;
+  border-radius: 12px;
+  background: linear-gradient(160deg, rgba(11, 20, 29, 0.92), rgba(6, 12, 18, 0.95));
+  border: 1px solid rgba(223, 177, 91, 0.35);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.5);
+  min-width: 175px;
+}
+
+.opp-plaque.active-turn {
+  border-color: #fbbf24;
+  box-shadow: 0 0 22px rgba(251, 191, 36, 0.45), 0 8px 20px rgba(0, 0, 0, 0.55);
+}
+
+.opp-avatar {
+  width: 36px;
+  height: 36px;
+  border-radius: 9px;
+  background: rgba(223, 177, 91, 0.16);
+  border: 1px solid rgba(223, 177, 91, 0.4);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.25rem;
+  position: relative;
+}
+
+.opp-wind-tag {
+  position: absolute;
+  bottom: -5px;
+  right: -5px;
+  width: 17px;
+  height: 17px;
+  border-radius: 50%;
+  background: #106f55;
+  border: 1px solid var(--gold-main);
+  color: var(--gold-light);
+  font-family: var(--font-serif);
+  font-size: 0.65rem;
+  font-weight: 900;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.opp-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.opp-name {
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--text-primary);
+  max-width: 115px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.opp-beans {
+  font-size: 0.73rem;
+  color: var(--gold-light);
+  font-variant-numeric: tabular-nums;
+}
+
+.opp-hex-pips {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 2px;
+}
+
+.hex-pip {
+  width: 8px;
+  height: 8px;
+  transform: rotate(45deg);
+  background: var(--cyan-main);
+  box-shadow: 0 0 6px var(--cyan-main);
+}
+.hex-pip.used {
+  background: rgba(255, 255, 255, 0.18);
+  box-shadow: none;
+}
+
+.buff-badges-row {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+.buff-chip {
+  padding: 1px 6px;
+  border-radius: 4px;
+  font-size: 0.66rem;
+  font-weight: 700;
+  background: rgba(245, 158, 11, 0.25);
+  border: 1px solid rgba(251, 191, 36, 0.6);
+  color: #fde68a;
+}
+
+.opp-tiles-row {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  flex-wrap: wrap;
+}
+
+.opp-side-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  align-items: center;
+}
+
+.opp-side-backs {
+  display: grid;
+  grid-template-columns: repeat(2, auto);
+  gap: 3px;
+}
+
+.meld-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px 5px;
+  border-radius: 7px;
+  background: rgba(0, 0, 0, 0.28);
+  border: 1px solid rgba(223, 177, 91, 0.22);
+}
+
+/* ================= CENTER HEXTECH COMPASS & DISCARD RIVERS ================= */
+.center-sanctum {
+  position: absolute;
+  top: 41%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 470px;
+  height: 310px;
+  pointer-events: none;
+  z-index: 4;
+}
+
+.hex-compass {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 138px;
+  height: 138px;
+  border-radius: 26px;
+  background: radial-gradient(circle, #14222e 0%, #080f16 85%);
+  border: 2px solid rgba(223, 177, 91, 0.65);
+  box-shadow:
+    0 12px 34px rgba(0, 0, 0, 0.75),
+    inset 0 0 22px rgba(223, 177, 91, 0.18);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.hex-compass.reversed {
+  border-color: #e879f9;
+  box-shadow:
+    0 12px 34px rgba(0, 0, 0, 0.75),
+    0 0 26px rgba(217, 70, 239, 0.4),
+    inset 0 0 24px rgba(34, 211, 238, 0.25);
+}
+
+.compass-wind {
+  position: absolute;
+  width: 26px;
+  height: 26px;
+  border-radius: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--font-serif);
+  font-weight: 900;
+  font-size: 0.88rem;
+  color: var(--text-muted);
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  transition: all 0.2s ease;
+}
+
+.compass-wind.active {
+  color: #1e1202;
+  background: linear-gradient(180deg, #fde68a, #f59e0b);
+  border-color: #fff;
+  box-shadow: 0 0 14px rgba(251, 191, 36, 0.9);
+}
+
+.wind-top { top: 7px; left: 50%; transform: translateX(-50%); }
+.wind-bottom { bottom: 7px; left: 50%; transform: translateX(-50%); }
+.wind-left { left: 7px; top: 50%; transform: translateY(-50%); }
+.wind-right { right: 7px; top: 50%; transform: translateY(-50%); }
+
+.compass-core {
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+}
+
+.wall-remain-label {
+  font-size: 0.68rem;
+  color: var(--text-secondary);
+}
+.wall-remain-label strong {
+  color: var(--gold-light);
+}
+
+.compass-timer {
+  font-size: 1.35rem;
+  font-weight: 900;
+  color: var(--cyan-light);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+}
+
+.compass-dir-tag {
+  font-size: 0.64rem;
+  font-weight: 700;
+  color: var(--gold-main);
+}
+
+/* 4 Discard Rivers */
+.discard-river {
+  position: absolute;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  pointer-events: auto;
+}
+
+.river-top {
+  bottom: calc(50% + 76px);
+  left: 50%;
+  transform: translateX(-50%);
+  width: 270px;
+  justify-content: center;
+}
+
+.river-bottom {
+  top: calc(50% + 76px);
+  left: 50%;
+  transform: translateX(-50%);
+  width: 290px;
+  justify-content: center;
+}
+
+.river-left {
+  right: calc(50% + 78px);
+  top: 50%;
+  transform: translateY(-50%);
+  width: 156px;
+  justify-content: flex-end;
+}
+
+.river-right {
+  left: calc(50% + 78px);
+  top: 50%;
+  transform: translateY(-50%);
+  width: 156px;
+  justify-content: flex-start;
+}
+
+/* ================= SELF BOTTOM ZONE & HEXTECH SKILL DOCK ================= */
+.ting-helper-bar {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 14px;
+  border-radius: 99px;
+  background: rgba(11, 20, 29, 0.92);
+  border: 1px solid var(--gold-main);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.55);
+  font-size: 0.8rem;
+  color: var(--gold-light);
+}
+
+.ting-waits-tiles {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+/* QQ Mahjong Style Calligraphic Action Orbs */
+.mahjong-action-bar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  padding: 6px 18px;
+  z-index: 12;
+}
+
+.action-orb {
+  width: 62px;
+  height: 62px;
+  border-radius: 50%;
+  font-family: var(--font-serif);
+  font-size: 1.55rem;
+  font-weight: 900;
+  color: #fff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 2.5px solid #fde68a;
+  box-shadow: 0 10px 25px rgba(0, 0, 0, 0.65), inset 0 2px 4px rgba(255, 255, 255, 0.45);
+  animation: orbPop 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.action-orb:hover {
+  transform: scale(1.09) translateY(-2px);
+}
+
+.action-orb.orb-hu {
+  width: 72px;
+  height: 72px;
+  font-size: 1.85rem;
+  background: radial-gradient(circle at 30% 25%, #fb7185, #e11d48 55%, #881337 100%);
+  box-shadow: 0 0 28px rgba(225, 29, 72, 0.85), 0 10px 25px rgba(0, 0, 0, 0.7);
+}
+
+.action-orb.orb-gang {
+  background: radial-gradient(circle at 30% 25%, #c084fc, #7e22ce 60%, #4c1d95 100%);
+}
+
+.action-orb.orb-peng {
+  background: radial-gradient(circle at 30% 25%, #fbbf24, #b45309 62%, #78350f 100%);
+}
+
+.action-orb.orb-chi {
+  background: radial-gradient(circle at 30% 25%, #34d399, #059669 62%, #064e3b 100%);
+}
+
+.action-orb.orb-pass {
+  width: 48px;
+  height: 48px;
+  font-size: 1.05rem;
+  border-color: rgba(255, 255, 255, 0.35);
+  background: radial-gradient(circle, #475569, #1e293b);
+}
+
+@keyframes orbPop {
+  from { opacity: 0; transform: scale(0.7); }
+  to { opacity: 1; transform: scale(1); }
+}
+
+.self-command-row {
+  width: 100%;
+  max-width: 1180px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.self-player-plaque {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 14px;
+  border-radius: 12px;
+  background: rgba(9, 17, 25, 0.9);
+  border: 1px solid rgba(223, 177, 91, 0.4);
+}
+
+.self-player-plaque.my-turn {
+  border-color: #fbbf24;
+  box-shadow: 0 0 20px rgba(251, 191, 36, 0.4);
+}
+
+/* 3 Hex Skill Cards Dock */
+.hex-dock-wrapper {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+.hex-dock-label {
+  font-size: 0.7rem;
+  color: rgba(249, 228, 183, 0.8);
+  letter-spacing: 0.04em;
+}
+
+.self-hex-dock {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.hex-mini-card {
+  position: relative;
+  width: 168px;
+  padding: 7px 10px;
+  border-radius: 10px;
+  background: linear-gradient(155deg, rgba(16, 28, 40, 0.95), rgba(8, 14, 21, 0.98));
+  border: 1.5px solid rgba(185, 200, 216, 0.45);
+  box-shadow: 0 8px 18px rgba(0, 0, 0, 0.55);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  text-align: left;
+  transition: transform 0.16s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+}
+
+.hex-mini-card:hover:not(.used) {
+  transform: translateY(-4px);
+}
+
+.hex-mini-card.tier-silver {
+  border-color: #94a3b8;
+}
+.hex-mini-card.tier-gold {
+  border-color: #eab308;
+  background: linear-gradient(155deg, rgba(40, 30, 12, 0.94), rgba(14, 12, 8, 0.98));
+}
+.hex-mini-card.tier-prismatic {
+  border-color: #e879f9;
+  background: linear-gradient(145deg, rgba(36, 18, 52, 0.94), rgba(11, 27, 40, 0.98));
+}
+
+.hex-mini-card.castable {
+  box-shadow: 0 0 16px rgba(34, 211, 238, 0.45), 0 8px 18px rgba(0, 0, 0, 0.6);
+}
+
+.hex-mini-card.used {
+  opacity: 0.46;
+  filter: grayscale(0.75);
+}
+
+.hex-mini-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(255, 255, 255, 0.07);
+  flex-shrink: 0;
+}
+
+.hex-mini-icon svg {
+  width: 22px;
+  height: 22px;
+}
+
+.hex-mini-title {
+  font-weight: 800;
+  font-size: 0.85rem;
+  color: var(--text-primary);
+}
+
+.hex-mini-sub {
+  font-size: 0.68rem;
+  color: var(--text-secondary);
+}
+
+.btn-discard-tile {
+  padding: 10px 18px;
+  border-radius: 9px;
+  font-weight: 800;
+  font-size: 0.9rem;
+  color: #1d1202;
+  background: linear-gradient(180deg, #fde68a, #f59e0b);
+  border: 1px solid #fff;
+  box-shadow: 0 0 18px rgba(245, 158, 11, 0.6);
+}
+
+.self-rack-row {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 16px;
+  padding: 4px 10px 6px;
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.self-melds-area {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.self-hand-area {
+  display: flex;
+  align-items: flex-end;
+  gap: 4px;
+  padding-top: 18px;
+}
+
+/* ================= HEXTECH AUGMENT FULL CARDS (DRAFT & CODEX) ================= */
+.arena-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 40;
+  background: rgba(4, 8, 14, 0.84);
+  backdrop-filter: blur(12px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+
+.draft-modal {
+  width: 100%;
+  max-width: 1040px;
+  text-align: center;
+}
+
+.draft-eyebrow {
+  font-size: 0.75rem;
+  letter-spacing: 0.25em;
+  color: var(--cyan-main);
+  font-weight: 800;
+  margin-bottom: 6px;
+}
+
+.draft-header h2 {
+  font-family: var(--font-serif);
+  font-size: 1.9rem;
+  color: var(--gold-light);
+  margin-bottom: 6px;
+}
+
+.draft-sub {
+  font-size: 0.9rem;
+  color: var(--text-secondary);
+  margin-bottom: 22px;
+}
+
+.draft-cards-row {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 20px;
+}
+
+/* Detailed Hextech Card Component */
+.hex-full-card {
+  position: relative;
+  padding: 20px 18px;
+  border-radius: 14px;
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+  background: linear-gradient(170deg, rgba(18, 30, 44, 0.96) 0%, rgba(8, 14, 22, 0.99) 100%);
+  border: 2px solid #94a3b8;
+  box-shadow: 0 20px 45px rgba(0, 0, 0, 0.72), inset 0 1px 0 rgba(255, 255, 255, 0.2);
+  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.22s ease;
+}
+
+.hex-full-card.selectable {
+  cursor: pointer;
+}
+
+.hex-full-card.selectable:hover {
+  transform: translateY(-8px) scale(1.015);
+}
+
+.hex-full-card.tier-silver {
+  border-color: #cbd5e1;
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.7), 0 0 22px rgba(148, 163, 184, 0.2);
+}
+
+.hex-full-card.tier-gold {
+  border-color: #facc15;
+  background: linear-gradient(170deg, rgba(39, 28, 11, 0.96) 0%, rgba(13, 11, 7, 0.99) 100%);
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.7), 0 0 26px rgba(234, 179, 8, 0.25);
+}
+
+.hex-full-card.tier-prismatic {
+  border-color: #e879f9;
+  background:
+    linear-gradient(165deg, rgba(44, 19, 62, 0.95) 0%, rgba(12, 28, 44, 0.98) 55%, rgba(28, 16, 42, 0.99) 100%);
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.75), 0 0 30px rgba(217, 70, 239, 0.32);
+}
+
+.hex-card-top {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.hex-crest-box {
+  width: 48px;
+  height: 48px;
+  border-radius: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(255, 255, 255, 0.07);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  flex-shrink: 0;
+}
+
+.hex-crest-box svg {
+  width: 28px;
+  height: 28px;
+}
+
+.hex-tier-pill {
+  display: inline-block;
+  font-size: 0.68rem;
+  font-weight: 800;
+  padding: 2px 8px;
+  border-radius: 99px;
+  margin-bottom: 3px;
+}
+.tier-silver .hex-tier-pill { background: rgba(203, 213, 225, 0.2); color: #e2e8f0; }
+.tier-gold .hex-tier-pill { background: rgba(250, 204, 21, 0.22); color: #fef08a; }
+.tier-prismatic .hex-tier-pill { background: linear-gradient(90deg, rgba(232, 121, 249, 0.3), rgba(34, 211, 238, 0.3)); color: #f5d0fe; }
+
+.hex-card-name {
+  font-family: var(--font-serif);
+  font-size: 1.22rem;
+  font-weight: 900;
+  color: #fff;
+}
+
+.hex-card-tagline {
+  font-size: 0.78rem;
+  color: var(--gold-light);
+  opacity: 0.9;
+}
+
+/* Engraved Trigger Metadata Sections (触发场景 / 触发时机 / 触发结果) */
+.hex-spec-block {
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.34);
+  border-left: 2.5px solid rgba(223, 177, 91, 0.65);
+}
+
+.hex-spec-block.spec-timing {
+  border-left-color: var(--cyan-main);
+}
+
+.hex-spec-block.spec-effect {
+  border-left-color: var(--jade-light);
+}
+
+.hex-spec-label {
+  font-size: 0.7rem;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  color: var(--gold-light);
+  margin-bottom: 2px;
+}
+.spec-timing .hex-spec-label { color: var(--cyan-light); }
+.spec-effect .hex-spec-label { color: #6ee7b7; }
+
+.hex-spec-text {
+  font-size: 0.79rem;
+  line-height: 1.48;
+  color: var(--text-primary);
+}
+
+.draft-pick-cta {
+  margin-top: auto;
+  padding-top: 6px;
+}
+
+.draft-waiting-hint {
+  margin-top: 20px;
+  padding: 14px;
+  border-radius: 10px;
+  background: rgba(16, 133, 101, 0.22);
+  border: 1px solid rgba(52, 211, 153, 0.45);
+  color: #a7f3d0;
+  font-weight: 700;
+}
+
+/* ================= COUNTERPLAY BANNER (【无懈可击】) ================= */
+.counter-banner-overlay {
+  position: absolute;
+  top: 64px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 38;
+  width: 92%;
+  max-width: 640px;
+}
+
+.counter-alert-card {
+  position: relative;
+  padding: 16px 22px;
+  border-radius: 14px;
+  background: linear-gradient(145deg, rgba(16, 26, 42, 0.97), rgba(32, 16, 48, 0.97));
+  border: 2px solid var(--cyan-main);
+  box-shadow: 0 18px 45px rgba(0, 0, 0, 0.8), 0 0 30px rgba(34, 211, 238, 0.45);
+  text-align: center;
+}
+
+.counter-header-tag {
+  font-size: 0.76rem;
+  font-weight: 800;
+  color: var(--cyan-light);
+  margin-bottom: 6px;
+}
+
+.counter-alert-desc {
+  font-size: 1rem;
+  font-weight: 700;
+  color: #fff;
+  margin-bottom: 12px;
+}
+
+.counter-actions-row {
+  display: flex;
+  justify-content: center;
+  gap: 12px;
+}
+
+/* ================= SKILL CASTER & SETTLEMENT BOX ================= */
+.skill-caster-box {
+  width: 100%;
+  max-width: 680px;
+  max-height: 86vh;
+  overflow-y: auto;
+  padding: 22px;
+}
+
+.caster-section {
+  margin-top: 14px;
+}
+
+.caster-section-title {
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: var(--gold-light);
+  margin-bottom: 8px;
+}
+
+.target-players-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 10px;
+}
+
+.target-player-btn {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: rgba(8, 15, 23, 0.85);
+  border: 1.5px solid rgba(255, 255, 255, 0.14);
+  color: var(--text-primary);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  text-align: left;
+}
+
+.target-player-btn.selected {
+  border-color: var(--gold-main);
+  background: rgba(223, 177, 91, 0.22);
+}
+
+.tile-picker-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 10px;
+  border-radius: 10px;
+  background: rgba(5, 11, 17, 0.7);
+}
+
+.settlement-box {
+  width: 100%;
+  max-width: 860px;
+  max-height: 88vh;
+  overflow-y: auto;
+  padding: 26px;
+}
+
+.settle-banner {
+  text-align: center;
+  margin-bottom: 18px;
+}
+
+.settle-stamp {
+  display: inline-block;
+  padding: 4px 16px;
+  border-radius: 99px;
+  background: linear-gradient(90deg, rgba(225, 29, 72, 0.3), rgba(223, 177, 91, 0.3));
+  border: 1px solid var(--gold-main);
+  color: var(--gold-light);
+  font-weight: 800;
+  font-size: 0.84rem;
+  margin-bottom: 6px;
+}
+
+.settle-title {
+  font-family: var(--font-serif);
+  font-size: 1.85rem;
+  color: var(--gold-light);
+}
+
+.fan-chips-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin: 10px 0 16px;
+}
+
+.fan-chip {
+  padding: 4px 12px;
+  border-radius: 99px;
+  background: rgba(223, 177, 91, 0.2);
+  border: 1px solid var(--gold-main);
+  color: #fef08a;
+  font-size: 0.82rem;
+  font-weight: 700;
+}
+
+.settle-players-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 20px;
+}
+
+.settle-player-row {
+  padding: 12px 14px;
+  border-radius: 11px;
+  background: rgba(6, 12, 19, 0.78);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.settle-player-row.winner {
+  border-color: var(--gold-main);
+  background: linear-gradient(135deg, rgba(223, 177, 91, 0.16), rgba(16, 133, 101, 0.14));
+}
+
+.settle-row-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.delta-pos { color: #4ade80; font-weight: 900; font-size: 1.05rem; }
+.delta-neg { color: #fb7185; font-weight: 900; font-size: 1.05rem; }
+
+/* Table Action Calligraphic Seal VFX */
+.table-seal-fx {
+  position: absolute;
+  top: 38%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 25;
+  pointer-events: none;
+  padding: 14px 32px;
+  border-radius: 14px;
+  background: radial-gradient(circle, rgba(24, 15, 8, 0.94), rgba(10, 6, 4, 0.96));
+  border: 2px solid var(--gold-light);
+  box-shadow: 0 0 40px rgba(223, 177, 91, 0.75), 0 16px 32px rgba(0, 0, 0, 0.8);
+  text-align: center;
+  animation: sealSlam 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.seal-fx-main {
+  font-family: var(--font-serif);
+  font-size: 2.1rem;
+  font-weight: 900;
+  color: var(--gold-light);
+  letter-spacing: 0.08em;
+}
+
+.seal-fx-sub {
+  font-size: 0.82rem;
+  color: var(--cyan-light);
+  font-weight: 700;
+}
+
+@keyframes sealSlam {
+  0% { opacity: 0; transform: translate(-50%, -50%) scale(1.65); }
+  100% { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+}
+
+/* Battle Log Drawer */
+.battle-log-drawer {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  bottom: 12px;
+  width: 320px;
+  z-index: 22;
+  padding: 14px;
+  border-radius: 14px;
+  background: rgba(8, 14, 21, 0.95);
+  border: 1px solid var(--gold-border);
+  box-shadow: var(--shadow-obsidian);
+  display: flex;
+  flex-direction: column;
+}
+
+.drawer-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-weight: 700;
+  color: var(--gold-light);
+  font-size: 0.9rem;
+  margin-bottom: 10px;
+}
+
+.battle-log-list {
+  flex: 1;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 10px;
+  font-size: 0.78rem;
+}
+
+.battle-log-item {
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.04);
+  line-height: 1.45;
+}
+
+@media (max-width: 960px) {
+  .draft-cards-row { grid-template-columns: 1fr; max-height: 75vh; overflow-y: auto; }
+  .mj-tile { width: 42px; height: 60px; }
+  .hex-mini-card { width: 130px; }
+  .center-sanctum { width: 320px; height: 240px; }
+}
