@@ -11,7 +11,7 @@ const {
 } = require('./evaluator');
 const {
   getSkillById,
-  generateHexDraftRounds,
+  generateHexLoadoutWithRerolls,
   validateSkillCast,
   executeSkillEffect
 } = require('./skills');
@@ -19,13 +19,6 @@ const {
 const WIND_LABELS = ['东', '南', '西', '北'];
 
 class MahjongMatch extends EventEmitter {
-  /**
-   * @param {object} opts
-   * @param {string} opts.roomCode
-   * @param {number} opts.baseScore
-   * @param {Array<{userId, nickname, avatar, beans, isBot}>} opts.seats
-   * @param {boolean} [opts.fastTimers] - For unit/e2e tests
-   */
   constructor({ roomCode, baseScore = 200, seats, dealerSeat = 0, fastTimers = false }) {
     super();
     this.roomCode = roomCode;
@@ -34,8 +27,8 @@ class MahjongMatch extends EventEmitter {
     this.fastTimers = fastTimers;
 
     this.phase = 'HEX_DRAFT'; // HEX_DRAFT | PLAYING | SETTLEMENT
-    this.subPhase = 'DRAFTING'; // DRAFTING | TURN_ACTION | CLAIM_WINDOW | ROBBING_KONG_WINDOW | SKILL_COUNTER_WINDOW | SKILL_SUBPROMPT | FINISHED
-    this.turnDir = 1; // 1: 顺时针 (0->1->2->3), -1: 逆时针 (0->3->2->1)
+    this.subPhase = 'DRAFTING'; // DRAFTING | TURN_ACTION | CLAIM_WINDOW | ROBBING_KONG_WINDOW | FINISHED
+    this.turnDir = 1; // 1: 顺时针, -1: 逆时针
     this.currentTurn = dealerSeat;
     this.turnCount = 0;
     this.anyMeldOrSkill = false;
@@ -47,8 +40,6 @@ class MahjongMatch extends EventEmitter {
 
     this.claimState = null;
     this.robbingKongState = null;
-    this.pendingSkill = null;
-    this.skillPrompt = null;
     this.settlement = null;
 
     this.phaseDeadline = 0;
@@ -61,6 +52,7 @@ class MahjongMatch extends EventEmitter {
     this.players = seats.map((s, idx) => {
       const count = idx === dealerSeat ? 14 : 13;
       const hand = sortTiles(deck.splice(0, count));
+      const { skills, backupIds } = generateHexLoadoutWithRerolls(idx);
       return {
         seat: idx,
         wind: WIND_LABELS[(idx - dealerSeat + 4) % 4],
@@ -74,11 +66,11 @@ class MahjongMatch extends EventEmitter {
         lastDrawnTileId: idx === dealerSeat ? hand[hand.length - 1].id : null,
         melds: [],
         discards: [],
-        draftRounds: generateHexDraftRounds(),
-        draftStep: 0,
-        skills: [], // Max 3 cards per match
+        skills, // Pre-dealt 3 cards (Silver, Gold, Prismatic)
+        rerollBackups: backupIds,
+        draftConfirmed: Boolean(s.isBot),
         usedSkills: [],
-        // Active skill buffs / shields
+        astralPeekIds: null,
         silenceNextDiscard: false,
         fortuneTurns: 0,
         fortuneActiveThisTurn: false,
@@ -88,8 +80,8 @@ class MahjongMatch extends EventEmitter {
       };
     });
 
-    this.wall = deck; // Remaining 83 tiles
-    this._addLog('⚡ 海克斯赋能阶段开启！每位雀士请从三轮海克斯科技中各选 1 张技能牌（每局仅限 3 张）。');
+    this.wall = deck;
+    this._addLog('⚡ 海克斯开局发牌完成！每张技能卡可免费重随 1 次，确认后即刻开战。');
     this._startDraftPhase();
   }
 
@@ -164,49 +156,56 @@ class MahjongMatch extends EventEmitter {
     return { entry };
   }
 
-  // ================= 1. HEX DRAFT PHASE =================
+  // ================= 1. STREAMLINED 1-SCREEN HEX DRAFT =================
   _startDraftPhase() {
-    const duration = this.fastTimers ? 500 : 25000;
-    this._setTimer(duration, () => {
-      // Auto-pick remaining draft rounds for any undecided players
-      for (const p of this.players) {
-        while (p.draftStep < 3) {
-          const choices = p.draftRounds[p.draftStep];
-          this.pickHexSkill(p.seat, choices[0], true);
-        }
-      }
-    });
-
-    // Trigger AI bot draft picks
-    const { runBotDraft } = require('./bot');
-    for (const p of this.players) {
-      if (p.isBot) {
-        this._scheduleBot(350, () => runBotDraft(this, p.seat));
-      }
+    if (this.players.every((p) => p.draftConfirmed)) {
+      this._beginPlayingPhase();
+      return;
     }
+    const duration = this.fastTimers ? 350 : 14000;
+    this._setTimer(duration, () => {
+      for (const p of this.players) {
+        p.draftConfirmed = true;
+      }
+      this._beginPlayingPhase();
+    });
     this._emitUpdate({ type: 'draft_start' });
   }
 
-  pickHexSkill(seat, cardId, isAuto = false) {
+  rerollHexSkill(seat, slotIndex) {
     if (this.phase !== 'HEX_DRAFT') return { ok: false, error: '选牌阶段已结束' };
     const p = this.players[seat];
-    if (!p || p.draftStep >= 3) return { ok: false, error: '你已完成全部 3 张海克斯技能牌抽取' };
-
-    const choices = p.draftRounds[p.draftStep];
-    if (!choices.includes(cardId)) {
-      return { ok: false, error: '无效的海克斯技能牌选项' };
+    const idx = Number(slotIndex);
+    if (!p || p.draftConfirmed || !Number.isInteger(idx) || idx < 0 || idx > 2) {
+      return { ok: false, error: '无法刷新该卡槽' };
+    }
+    const slot = p.skills[idx];
+    if (slot.rerolled) {
+      return { ok: false, error: '每张海克斯技能牌每局仅限重随 1 次' };
     }
 
-    p.skills.push({
-      instanceId: `s${seat}_${p.draftStep}_${cardId}`,
-      cardId,
-      used: false
-    });
-    p.draftStep += 1;
+    const newCardId = p.rerollBackups[idx];
+    p.skills[idx] = {
+      instanceId: `s${seat}_${idx}_${newCardId}_r`,
+      cardId: newCardId,
+      used: false,
+      rerolled: true,
+      autoShield: newCardId === 'nullify'
+    };
 
-    if (this.players.every((pl) => pl.draftStep >= 3)) {
+    this._emitUpdate({ type: 'draft_reroll', seat, slotIndex: idx, cardId: newCardId });
+    return { ok: true };
+  }
+
+  confirmHexDraft(seat) {
+    if (this.phase !== 'HEX_DRAFT') return { ok: false, error: '选牌阶段已结束' };
+    const p = this.players[seat];
+    if (!p) return { ok: false, error: '无效座位' };
+    p.draftConfirmed = true;
+
+    if (this.players.every((pl) => pl.draftConfirmed)) {
       this._beginPlayingPhase();
-    } else if (!isAuto) {
+    } else {
       this._emitUpdate({ type: 'draft_progress', seat });
     }
     return { ok: true };
@@ -218,7 +217,7 @@ class MahjongMatch extends EventEmitter {
     this.subPhase = 'TURN_ACTION';
     this.currentTurn = this.dealerSeat;
     this.players[this.dealerSeat].fortuneActiveThisTurn = false;
-    this._addLog(`🀄 全员海克斯武装完毕！庄家【${this.players[this.dealerSeat].nickname}】（东风位）率先出牌。`);
+    this._addLog(`🀄 全员海克斯就绪！庄家【${this.players[this.dealerSeat].nickname}】（东风位）率先出牌。`);
     this._startTurnActionTimer();
     this._emitUpdate({ type: 'match_playing' });
   }
@@ -226,14 +225,14 @@ class MahjongMatch extends EventEmitter {
   // ================= 2. TURN & DRAW LOGIC =================
   _startTurnActionTimer() {
     const p = this.players[this.currentTurn];
-    const duration = this.fastTimers ? 800 : 28000;
+    const duration = this.fastTimers ? 800 : 26000;
     this._setTimer(duration, () => {
       this._autoActForCurrentTurn();
     });
 
     if (p.isBot) {
       const { runBotTurn } = require('./bot');
-      this._scheduleBot(650, () => runBotTurn(this, p.seat));
+      this._scheduleBot(600, () => runBotTurn(this, p.seat));
     }
   }
 
@@ -244,9 +243,10 @@ class MahjongMatch extends EventEmitter {
       this.declareSelfHu(p.seat);
       return;
     }
-    const discardId = p.lastDrawnTileId && p.hand.some((t) => t.id === p.lastDrawnTileId)
-      ? p.lastDrawnTileId
-      : p.hand[p.hand.length - 1].id;
+    const discardId =
+      p.lastDrawnTileId && p.hand.some((t) => t.id === p.lastDrawnTileId)
+        ? p.lastDrawnTileId
+        : p.hand[p.hand.length - 1].id;
     this.discardTile(p.seat, discardId);
   }
 
@@ -273,18 +273,17 @@ class MahjongMatch extends EventEmitter {
     }
 
     const p = this.players[seat];
+    p.astralPeekIds = null;
     let tile;
 
     if (!fromTail && p.fortuneTurns > 0 && this.wall.length >= 2) {
-      // 【鸿运当头】择优摸牌: check top 2 wall tiles
       const c0 = this.wall[0];
       const c1 = this.wall[1];
       const win0 = canWin(p.hand, p.melds, c0);
       const win1 = canWin(p.hand, p.melds, c1);
       let pickSecond = false;
-      if (!win0 && win1) {
-        pickSecond = true;
-      } else if (win0 === win1) {
+      if (!win0 && win1) pickSecond = true;
+      else if (win0 === win1) {
         pickSecond = this._scoreTileSynergy(p.hand, c1) > this._scoreTileSynergy(p.hand, c0);
       }
       tile = pickSecond ? this.wall.splice(1, 1)[0] : this.wall.shift();
@@ -325,7 +324,8 @@ class MahjongMatch extends EventEmitter {
       return { ok: false, error: '当前手牌尚未满足胡牌条件' };
     }
 
-    const winTile = (p.lastDrawnTileId && p.hand.find((t) => t.id === p.lastDrawnTileId)) || p.hand[p.hand.length - 1];
+    const winTile =
+      (p.lastDrawnTileId && p.hand.find((t) => t.id === p.lastDrawnTileId)) || p.hand[p.hand.length - 1];
     const restHand = p.hand.filter((t) => t.id !== winTile.id);
 
     const evalRes = evaluateWin(restHand, p.melds, winTile, {
@@ -348,32 +348,21 @@ class MahjongMatch extends EventEmitter {
     if (this.phase !== 'PLAYING' || this.subPhase !== 'TURN_ACTION' || this.currentTurn !== seat) {
       return { ok: false, error: '当前不是你的出牌时机' };
     }
-    if (this.wall.length === 0) {
-      return { ok: false, error: '海底无牌，无法开杠' };
-    }
+    if (this.wall.length === 0) return { ok: false, error: '海底无牌，无法开杠' };
     const p = this.players[seat];
     const matching = p.hand.filter((t) => t.code === code);
-    if (matching.length < 4) {
-      return { ok: false, error: '手牌不足 4 张，无法暗杠' };
-    }
+    if (matching.length < 4) return { ok: false, error: '手牌不足 4 张，无法暗杠' };
 
     const gangTiles = matching.slice(0, 4);
     const idSet = new Set(gangTiles.map((t) => t.id));
     p.hand = sortTiles(p.hand.filter((t) => !idSet.has(t.id)));
-    p.melds.push({
-      type: 'angang',
-      code,
-      tiles: gangTiles,
-      fromSeat: seat
-    });
+    p.melds.push({ type: 'angang', code, tiles: gangTiles, fromSeat: seat });
     this.anyMeldOrSkill = true;
     this.actionBanner = { seat, label: '暗杠', detail: getTileType(code)?.name || code };
     this._addLog(`🀄 【${p.nickname}】暗杠【${getTileType(code)?.name || code}】，从岭上补牌！`);
 
     const drawn = this.drawTileForSeat(seat, { fromTail: true, isGangDraw: true });
-    if (drawn) {
-      this._emitUpdate({ type: 'meld', meldType: 'angang', seat, code });
-    }
+    if (drawn) this._emitUpdate({ type: 'meld', meldType: 'angang', seat, code });
     return { ok: true };
   }
 
@@ -381,21 +370,16 @@ class MahjongMatch extends EventEmitter {
     if (this.phase !== 'PLAYING' || this.subPhase !== 'TURN_ACTION' || this.currentTurn !== seat) {
       return { ok: false, error: '当前不是你的出牌时机' };
     }
-    if (this.wall.length === 0) {
-      return { ok: false, error: '海底无牌，无法补杠' };
-    }
+    if (this.wall.length === 0) return { ok: false, error: '海底无牌，无法补杠' };
     const p = this.players[seat];
     const meldIdx = p.melds.findIndex((m) => m.type === 'peng' && m.code === code);
     const tileIdx = p.hand.findIndex((t) => t.code === code);
-    if (meldIdx === -1 || tileIdx === -1) {
-      return { ok: false, error: '不满足补杠条件' };
-    }
+    if (meldIdx === -1 || tileIdx === -1) return { ok: false, error: '不满足补杠条件' };
 
     const addedTile = p.hand.splice(tileIdx, 1)[0];
     p.hand = sortTiles(p.hand);
     this.anyMeldOrSkill = true;
 
-    // Check 抢杠胡 (Robbing the Kong)
     const eligibleRobbers = [];
     for (let s = 0; s < 4; s++) {
       if (s === seat) continue;
@@ -416,16 +400,12 @@ class MahjongMatch extends EventEmitter {
       this._addLog(`⚔️ 【${p.nickname}】尝试补杠【${addedTile.name}】，触发抢杠胡判定！`);
       this._setTimer(this.fastTimers ? 500 : 10000, () => {
         for (const s of eligibleRobbers) {
-          if (!this.robbingKongState?.responses[s]) {
-            this.respondRobbingKong(s, 'pass');
-          }
+          if (!this.robbingKongState?.responses[s]) this.respondRobbingKong(s, 'pass');
         }
       });
       const { runBotRobbingKong } = require('./bot');
       for (const s of eligibleRobbers) {
-        if (this.players[s].isBot) {
-          this._scheduleBot(450, () => runBotRobbingKong(this, s));
-        }
+        if (this.players[s].isBot) this._scheduleBot(450, () => runBotRobbingKong(this, s));
       }
       this._emitUpdate({ type: 'robbing_kong_prompt', seat, tile: addedTile });
       return { ok: true };
@@ -459,11 +439,7 @@ class MahjongMatch extends EventEmitter {
           return { seat: s, evalRes, winTile: rk.tile };
         });
         this.robbingKongState = null;
-        this._settleWin({
-          winType: 'robbing_kong',
-          fromSeat: rk.gangSeat,
-          winners
-        });
+        this._settleWin({ winType: 'robbing_kong', fromSeat: rk.gangSeat, winners });
       } else {
         const { gangSeat, meldIdx, tile } = rk;
         this.robbingKongState = null;
@@ -483,9 +459,7 @@ class MahjongMatch extends EventEmitter {
     this.actionBanner = { seat, label: '补杠', detail: addedTile.name };
     this._addLog(`🀄 【${p.nickname}】补杠【${addedTile.name}】，从岭上摸牌！`);
     const drawn = this.drawTileForSeat(seat, { fromTail: true, isGangDraw: true });
-    if (drawn) {
-      this._emitUpdate({ type: 'meld', meldType: 'gang', seat, code: addedTile.code });
-    }
+    if (drawn) this._emitUpdate({ type: 'meld', meldType: 'gang', seat, code: addedTile.code });
   }
 
   // ================= 4. DISCARD & CLAIM WINDOW =================
@@ -495,13 +469,12 @@ class MahjongMatch extends EventEmitter {
     }
     const p = this.players[seat];
     const idx = p.hand.findIndex((t) => t.id === Number(tileId));
-    if (idx === -1) {
-      return { ok: false, error: '手牌中没有该张麻将牌' };
-    }
+    if (idx === -1) return { ok: false, error: '手牌中没有该张麻将牌' };
 
     const tile = p.hand.splice(idx, 1)[0];
     p.hand = sortTiles(p.hand);
     p.lastDrawnTileId = null;
+    p.astralPeekIds = null;
     p.isGangDraw = false;
     p.eastWindTurnBonus = false;
     const silenced = p.silenceNextDiscard;
@@ -522,7 +495,6 @@ class MahjongMatch extends EventEmitter {
       `${p.avatar} 【${p.nickname}】打出【${tile.name}】${silenced ? '（🔒釜底抽薪·禁吃碰杠）' : ''}`
     );
 
-    // Evaluate claims for other 3 seats
     const optionsBySeat = {};
     const nextInDir = this.nextSeat(seat);
 
@@ -566,17 +538,13 @@ class MahjongMatch extends EventEmitter {
     this._setTimer(this.fastTimers ? 600 : 12000, () => {
       if (this.subPhase !== 'CLAIM_WINDOW' || !this.claimState) return;
       for (const s of Object.keys(this.claimState.optionsBySeat).map(Number)) {
-        if (!this.claimState.responses[s]) {
-          this.submitClaim(s, 'pass');
-        }
+        if (!this.claimState.responses[s]) this.submitClaim(s, 'pass');
       }
     });
 
     const { runBotClaim } = require('./bot');
     for (const s of eligibleSeats) {
-      if (this.players[s].isBot) {
-        this._scheduleBot(500, () => runBotClaim(this, s));
-      }
+      if (this.players[s].isBot) this._scheduleBot(500, () => runBotClaim(this, s));
     }
 
     this._emitUpdate({ type: 'discard', seat, tile, silenced });
@@ -596,9 +564,7 @@ class MahjongMatch extends EventEmitter {
     if (action === 'gang' && !opts.canGang) return { ok: false, error: '不满足明杠条件' };
     if (action === 'peng' && !opts.canPeng) return { ok: false, error: '不满足碰牌条件' };
     if (action === 'chi' && opts.chiCombos.length === 0) return { ok: false, error: '不满足吃牌条件' };
-    if (!['hu', 'gang', 'peng', 'chi', 'pass'].includes(action)) {
-      return { ok: false, error: '未知操作' };
-    }
+    if (!['hu', 'gang', 'peng', 'chi', 'pass'].includes(action)) return { ok: false, error: '未知操作' };
 
     cs.responses[seat] = { action, extra };
     this._tryResolveClaims();
@@ -610,16 +576,12 @@ class MahjongMatch extends EventEmitter {
     if (!cs) return;
     const eligibleSeats = Object.keys(cs.optionsBySeat).map(Number);
 
-    // 1. Wait until all players who CAN Hu have decided (to allow 一炮多响!)
-    const undecidedHuSeats = eligibleSeats.filter(
-      (s) => cs.optionsBySeat[s].canHu && !cs.responses[s]
-    );
+    const undecidedHuSeats = eligibleSeats.filter((s) => cs.optionsBySeat[s].canHu && !cs.responses[s]);
     if (undecidedHuSeats.length > 0) {
       this._emitUpdate();
       return;
     }
 
-    // All potential Hu players have responded: check if anyone chose Hu
     const huSeats = eligibleSeats.filter((s) => cs.responses[s]?.action === 'hu');
     if (huSeats.length > 0) {
       this._clearTimer();
@@ -636,15 +598,10 @@ class MahjongMatch extends EventEmitter {
         return { seat: s, evalRes, winTile: cs.tile };
       });
       this.claimState = null;
-      this._settleWin({
-        winType: 'discard',
-        fromSeat: cs.fromSeat,
-        winners
-      });
+      this._settleWin({ winType: 'discard', fromSeat: cs.fromSeat, winners });
       return;
     }
 
-    // 2. No Hu. Check Peng / Gang seats
     const undecidedPengGang = eligibleSeats.filter(
       (s) => (cs.optionsBySeat[s].canPeng || cs.optionsBySeat[s].canGang) && !cs.responses[s]
     );
@@ -667,7 +624,6 @@ class MahjongMatch extends EventEmitter {
       return;
     }
 
-    // 3. Check Chi seats
     const undecidedAny = eligibleSeats.filter((s) => !cs.responses[s]);
     if (undecidedAny.length > 0) {
       this._emitUpdate();
@@ -681,7 +637,6 @@ class MahjongMatch extends EventEmitter {
       return;
     }
 
-    // Everyone passed
     this._clearTimer();
     const fromSeat = cs.fromSeat;
     this.claimState = null;
@@ -694,21 +649,14 @@ class MahjongMatch extends EventEmitter {
     const matching = p.hand.filter((t) => t.code === cs.tile.code).slice(0, 3);
     const idSet = new Set(matching.map((t) => t.id));
     p.hand = sortTiles(p.hand.filter((t) => !idSet.has(t.id)));
-    p.melds.push({
-      type: 'gang',
-      code: cs.tile.code,
-      tiles: [...matching, cs.tile],
-      fromSeat: cs.fromSeat
-    });
+    p.melds.push({ type: 'gang', code: cs.tile.code, tiles: [...matching, cs.tile], fromSeat: cs.fromSeat });
     this.anyMeldOrSkill = true;
     this.claimState = null;
     this.actionBanner = { seat, label: '杠', detail: cs.tile.name };
     this._addLog(`🀄 【${p.nickname}】明杠【${cs.tile.name}】，从岭上补牌！`);
 
     const drawn = this.drawTileForSeat(seat, { fromTail: true, isGangDraw: true });
-    if (drawn) {
-      this._emitUpdate({ type: 'meld', meldType: 'gang', seat, code: cs.tile.code });
-    }
+    if (drawn) this._emitUpdate({ type: 'meld', meldType: 'gang', seat, code: cs.tile.code });
   }
 
   _executeClaimPeng(seat, cs) {
@@ -717,12 +665,7 @@ class MahjongMatch extends EventEmitter {
     const matching = p.hand.filter((t) => t.code === cs.tile.code).slice(0, 2);
     const idSet = new Set(matching.map((t) => t.id));
     p.hand = sortTiles(p.hand.filter((t) => !idSet.has(t.id)));
-    p.melds.push({
-      type: 'peng',
-      code: cs.tile.code,
-      tiles: [...matching, cs.tile],
-      fromSeat: cs.fromSeat
-    });
+    p.melds.push({ type: 'peng', code: cs.tile.code, tiles: [...matching, cs.tile], fromSeat: cs.fromSeat });
     this.anyMeldOrSkill = true;
     this.claimState = null;
     this.currentTurn = seat;
@@ -741,7 +684,9 @@ class MahjongMatch extends EventEmitter {
     if (Array.isArray(extra.tileIds) && extra.tileIds.length === 2) {
       const reqIds = extra.tileIds.map(Number);
       const matchCombo = combos.find(
-        (c) => (c[0].id === reqIds[0] && c[1].id === reqIds[1]) || (c[0].id === reqIds[1] && c[1].id === reqIds[0])
+        (c) =>
+          (c[0].id === reqIds[0] && c[1].id === reqIds[1]) ||
+          (c[0].id === reqIds[1] && c[1].id === reqIds[0])
       );
       if (matchCombo) chosenPair = matchCombo;
     }
@@ -751,12 +696,7 @@ class MahjongMatch extends EventEmitter {
     p.hand = sortTiles(p.hand.filter((t) => !idSet.has(t.id)));
     const meldTiles = sortTiles([...handPairTiles, cs.tile]);
 
-    p.melds.push({
-      type: 'chi',
-      code: meldTiles[0].code,
-      tiles: meldTiles,
-      fromSeat: cs.fromSeat
-    });
+    p.melds.push({ type: 'chi', code: meldTiles[0].code, tiles: meldTiles, fromSeat: cs.fromSeat });
     this.anyMeldOrSkill = true;
     this.claimState = null;
     this.currentTurn = seat;
@@ -767,7 +707,57 @@ class MahjongMatch extends EventEmitter {
     this._emitUpdate({ type: 'meld', meldType: 'chi', seat });
   }
 
-  // ================= 5. HEX SKILL CARDS & 无懈可击 COUNTERPLAY =================
+  // ================= 5. STREAMLINED ZERO-MODAL HEX SKILLS & AUTO-SHIELD =================
+  toggleNullifyShield(seat, instanceId) {
+    const p = this.players[seat];
+    if (!p) return { ok: false, error: '无效座位' };
+    const inst = p.skills.find((s) => s.instanceId === instanceId && s.cardId === 'nullify');
+    if (!inst || inst.used) return { ok: false, error: '该无懈可击已使用或不存在' };
+    inst.autoShield = inst.autoShield === false;
+    this._emitUpdate({
+      type: 'shield_toggled',
+      seat,
+      armed: inst.autoShield
+    });
+    return { ok: true, armed: inst.autoShield };
+  }
+
+  swapAstralPeekTile(seat, wallTileId, handTileId) {
+    if (this.phase !== 'PLAYING' || this.subPhase !== 'TURN_ACTION' || this.currentTurn !== seat) {
+      return { ok: false, error: '当前不可换牌' };
+    }
+    const p = this.players[seat];
+    if (!Array.isArray(p.astralPeekIds) || !p.astralPeekIds.includes(Number(wallTileId))) {
+      return { ok: false, error: '观星牌已失效' };
+    }
+    const wIdx = this.wall.findIndex((t) => t.id === Number(wallTileId));
+    let hIdx = p.hand.findIndex((t) => t.id === Number(handTileId));
+    if (hIdx === -1 && p.lastDrawnTileId) {
+      hIdx = p.hand.findIndex((t) => t.id === p.lastDrawnTileId);
+    }
+    if (hIdx === -1) hIdx = p.hand.length - 1;
+
+    if (wIdx === -1 || hIdx === -1) return { ok: false, error: '目标牌不存在' };
+    const wallTile = this.wall[wIdx];
+    const oldHandTile = p.hand[hIdx];
+    this.wall[wIdx] = oldHandTile;
+    p.hand[hIdx] = wallTile;
+    p.hand = sortTiles(p.hand);
+    p.lastDrawnTileId = wallTile.id;
+    p.astralPeekIds = null; // 1 swap per astral peek!
+
+    this._addLog(`🔮 【${p.nickname}】凭【观星占卜】秘密置换了 1 张天机牌！`);
+    this._emitUpdate({
+      type: 'skill_resolved',
+      seat,
+      skillId: 'astral_peek',
+      skillName: '观星占卜',
+      privateNote: `已用【${oldHandTile.name}】换入天机牌【${wallTile.name}】！`,
+      vfx: { type: 'tile_transmute', fromSeat: seat, tileId: wallTile.id, tileCode: wallTile.code }
+    });
+    return { ok: true };
+  }
+
   castSkill(seat, instanceId, payload = {}) {
     const p = this.players[seat];
     if (!p) return { ok: false, error: '无效座位' };
@@ -783,165 +773,81 @@ class MahjongMatch extends EventEmitter {
     this.anyMeldOrSkill = true;
 
     let targetSeat = payload?.targetSeat !== undefined ? Number(payload.targetSeat) : null;
-    if (!Number.isInteger(targetSeat)) targetSeat = null;
-
-    // Check if any OTHER player holds an unused 【无懈可击】
-    const counterHolders = meta.counterable
-      ? this.players
-          .filter((pl) => pl.seat !== seat && pl.skills.some((sk) => sk.cardId === 'nullify' && !sk.used))
-          .map((pl) => pl.seat)
-      : [];
-
-    if (counterHolders.length > 0) {
-      this.subPhase = 'SKILL_COUNTER_WINDOW';
-      this.pendingSkill = {
-        casterSeat: seat,
-        cardInst,
-        meta,
-        payload,
-        targetSeat,
-        counterChain: [],
-        lastActorSeat: seat,
-        activeResponderSeats: counterHolders,
-        passedSeats: []
-      };
-
-      const targetText = targetSeat !== null ? `（目标：${this.players[targetSeat].nickname}）` : '';
-      this._addLog(`⚡ 【${p.nickname}】发动海克斯技能【${meta.name}】${targetText}！等待【无懈可击】响应...`);
-      this._startCounterWindowTimer();
-      this._emitUpdate({
-        type: 'skill_cast_pending',
-        seat,
-        skillId: meta.id,
-        skillName: meta.name,
-        targetSeat
-      });
-      return { ok: true, pendingCounter: true };
+    if (!Number.isInteger(targetSeat)) {
+      if (meta.id === 'polarity_reversal') targetSeat = seat;
+      else if (meta.id === 'graveyard_recall') {
+        const recents = this.getRecentClaimableDiscards(6);
+        targetSeat = recents[0]?.seat ?? null;
+      } else {
+        targetSeat = null;
+      }
     }
 
-    return this._finalizeSkillExecution(seat, cardInst, meta, payload);
-  }
+    // Check Instant Automatic 【无懈可击】 Force-Field Shield! (0ms table stall!)
+    if (meta.counterable) {
+      let shieldDefender = null;
 
-  _startCounterWindowTimer() {
-    const ps = this.pendingSkill;
-    if (!ps) return;
-    this._setTimer(this.fastTimers ? 450 : 6500, () => {
-      if (this.subPhase !== 'SKILL_COUNTER_WINDOW' || !this.pendingSkill) return;
-      for (const s of [...this.pendingSkill.activeResponderSeats]) {
-        if (!this.pendingSkill.passedSeats.includes(s)) {
-          this.respondSkillCounter(s, 'pass');
+      // 1. Direct target has first shield priority if it's an opponent
+      if (targetSeat !== null && targetSeat !== seat) {
+        const targetPl = this.players[targetSeat];
+        const shield = targetPl?.skills.find(
+          (sk) => sk.cardId === 'nullify' && !sk.used && sk.autoShield !== false
+        );
+        if (shield) {
+          shieldDefender = { player: targetPl, shield };
         }
       }
-    });
 
-    const { runBotCounter } = require('./bot');
-    for (const s of ps.activeResponderSeats) {
-      if (this.players[s].isBot) {
-        this._scheduleBot(450, () => runBotCounter(this, s));
-      }
-    }
-  }
-
-  respondSkillCounter(seat, decision) {
-    if (this.phase !== 'PLAYING' || this.subPhase !== 'SKILL_COUNTER_WINDOW' || !this.pendingSkill) {
-      return { ok: false, error: '当前不在技能反制响应窗口' };
-    }
-    const ps = this.pendingSkill;
-    if (!ps.activeResponderSeats.includes(seat)) {
-      return { ok: false, error: '当前无需你响应无懈可击' };
-    }
-
-    if (decision === 'nullify') {
-      const p = this.players[seat];
-      const nullifyInst = p.skills.find((sk) => sk.cardId === 'nullify' && !sk.used);
-      if (!nullifyInst) {
-        return { ok: false, error: '你没有可用的【无懈可击】' };
+      // 2. Global disruptive skills (乾坤大挪移 / 对手发动的两极反转) trigger any armed enemy shield in turn order
+      if (!shieldDefender && meta.isGlobalDisrupt) {
+        for (let step = 1; step <= 3; step++) {
+          const checkSeat = (seat + step * this.turnDir + 16) % 4;
+          const pl = this.players[checkSeat];
+          const shield = pl.skills.find(
+            (sk) => sk.cardId === 'nullify' && !sk.used && sk.autoShield !== false
+          );
+          if (shield) {
+            shieldDefender = { player: pl, shield };
+            break;
+          }
+        }
       }
 
-      this._clearTimer();
-      nullifyInst.used = true;
-      p.usedSkills.push('nullify');
-      ps.counterChain.push({ seat, nickname: p.nickname });
-      ps.lastActorSeat = seat;
-
-      const isCounteringCounter = ps.counterChain.length > 1;
-      this.actionBanner = { seat, label: '无懈可击', detail: isCounteringCounter ? '反制无懈！' : `抵消${ps.meta.name}` };
-      this._addLog(
-        isCounteringCounter
-          ? `🛡️ 【${p.nickname}】打出【无懈可击】反制了上一张无懈可击！【${ps.meta.name}】重新生效中！`
-          : `🛡️ 【${p.nickname}】打出【无懈可击】，试图抵消【${ps.meta.name}】！`
-      );
-
-      // Check if anyone OTHER than `seat` still holds an unused 【无懈可击】 for counter-counter!
-      const nextHolders = this.players
-        .filter((pl) => pl.seat !== seat && pl.skills.some((sk) => sk.cardId === 'nullify' && !sk.used))
-        .map((pl) => pl.seat);
-
-      if (nextHolders.length > 0) {
-        ps.activeResponderSeats = nextHolders;
-        ps.passedSeats = [];
-        this._startCounterWindowTimer();
-        this._emitUpdate({ type: 'skill_countered', seat, chainLength: ps.counterChain.length });
-        return { ok: true };
+      if (shieldDefender) {
+        shieldDefender.shield.used = true;
+        shieldDefender.player.usedSkills.push('nullify');
+        this.actionBanner = {
+          seat: shieldDefender.player.seat,
+          label: '无懈可击',
+          detail: `震碎${meta.name}`
+        };
+        this._addLog(
+          `🛡️ 【${shieldDefender.player.nickname}】的【无懈可击】海克斯护盾自动触发，瞬间震碎了【${p.nickname}】的【${meta.name}】！`
+        );
+        this._startTurnActionTimer();
+        this._emitUpdate({
+          type: 'skill_nullified',
+          casterSeat: seat,
+          bySeat: shieldDefender.player.seat,
+          skillId: meta.id,
+          skillName: meta.name,
+          vfx: {
+            type: 'nullify_shatter',
+            fromSeat: seat,
+            toSeat: shieldDefender.player.seat,
+            blockedSkillName: meta.name
+          }
+        });
+        return { ok: true, nullified: true, bySeat: shieldDefender.player.seat };
       }
-
-      return this._resolveCounterChain();
     }
 
-    // Pass
-    if (!ps.passedSeats.includes(seat)) {
-      ps.passedSeats.push(seat);
-    }
-    if (ps.activeResponderSeats.every((s) => ps.passedSeats.includes(s))) {
-      this._clearTimer();
-      return this._resolveCounterChain();
-    }
-    this._emitUpdate();
-    return { ok: true };
-  }
-
-  _resolveCounterChain() {
-    const ps = this.pendingSkill;
-    this.pendingSkill = null;
-
-    if (ps.counterChain.length % 2 === 1) {
-      // Nullified!
-      const lastCounter = ps.counterChain[ps.counterChain.length - 1];
-      this._addLog(`✨ 【${lastCounter.nickname}】的【无懈可击】生效！【${this.players[ps.casterSeat].nickname}】的【${ps.meta.name}】已被彻底抵消！`);
-      this.subPhase = 'TURN_ACTION';
-      this._startTurnActionTimer();
-      this._emitUpdate({
-        type: 'skill_nullified',
-        casterSeat: ps.casterSeat,
-        bySeat: lastCounter.seat,
-        skillName: ps.meta.name
-      });
-      return { ok: true, nullified: true };
-    }
-
-    return this._finalizeSkillExecution(ps.casterSeat, ps.cardInst, ps.meta, ps.payload);
-  }
-
-  _finalizeSkillExecution(seat, cardInst, meta, payload) {
+    // Execute instantaneously!
     const res = executeSkillEffect(this, seat, cardInst, payload);
     this.actionBanner = { seat, label: meta.name, detail: meta.tierLabel };
-    if (res.summary) {
-      this._addLog(res.summary);
-    }
+    if (res.summary) this._addLog(res.summary);
 
-    if (res.needsSubPrompt && this.subPhase === 'SKILL_SUBPROMPT') {
-      this._setTimer(this.fastTimers ? 500 : 16000, () => {
-        this.resolveSkillSubPrompt(seat, {});
-      });
-      if (this.players[seat].isBot) {
-        const { runBotSubPrompt } = require('./bot');
-        this._scheduleBot(450, () => runBotSubPrompt(this, seat));
-      }
-    } else {
-      this.subPhase = 'TURN_ACTION';
-      this._startTurnActionTimer();
-    }
-
+    this._startTurnActionTimer();
     this._emitUpdate({
       type: 'skill_resolved',
       seat,
@@ -950,67 +856,9 @@ class MahjongMatch extends EventEmitter {
       tier: meta.tier,
       summary: res.summary,
       privateNote: res.privateNote,
-      privateBySeat: res.privateBySeat
+      privateBySeat: res.privateBySeat,
+      vfx: res.vfx || { type: meta.id, fromSeat: seat, toSeat: targetSeat }
     });
-    return { ok: true };
-  }
-
-  resolveSkillSubPrompt(seat, payload = {}) {
-    if (this.phase !== 'PLAYING' || this.subPhase !== 'SKILL_SUBPROMPT' || !this.skillPrompt) {
-      return { ok: false, error: '当前无待确认的技能选牌' };
-    }
-    if (this.skillPrompt.seat !== seat) {
-      return { ok: false, error: '非当前技能操作者' };
-    }
-
-    this._clearTimer();
-    const sp = this.skillPrompt;
-    const p = this.players[seat];
-
-    if (sp.type === 'astral_peek') {
-      if (payload.wallTileId !== undefined && payload.handTileId !== undefined) {
-        const wIdx = this.wall.findIndex((t) => t.id === Number(payload.wallTileId));
-        const hIdx = p.hand.findIndex((t) => t.id === Number(payload.handTileId));
-        if (wIdx !== -1 && wIdx < 4 && hIdx !== -1) {
-          const wallTile = this.wall[wIdx];
-          this.wall[wIdx] = p.hand[hIdx];
-          p.hand[hIdx] = wallTile;
-          p.hand = sortTiles(p.hand);
-          p.lastDrawnTileId = wallTile.id;
-          this._addLog(`🔮 【${p.nickname}】完成【观星占卜】，与牌墙秘密置换了 1 张天机牌！`);
-        }
-      } else {
-        this._addLog(`🔮 【${p.nickname}】完成【观星占卜】，未做换牌。`);
-      }
-    } else if (sp.type === 'bountiful_harvest') {
-      const swaps = Array.isArray(payload.swaps) ? payload.swaps.slice(0, 2) : [];
-      const takenNames = [];
-      for (const sw of swaps) {
-        const rIdx = sp.revealedTiles.findIndex((t) => t.id === Number(sw.revealedTileId));
-        const hIdx = p.hand.findIndex((t) => t.id === Number(sw.handTileId));
-        if (rIdx !== -1 && hIdx !== -1) {
-          const revTile = sp.revealedTiles[rIdx];
-          sp.revealedTiles[rIdx] = p.hand[hIdx];
-          p.hand[hIdx] = revTile;
-          takenNames.push(revTile.name);
-          p.lastDrawnTileId = revTile.id;
-        }
-      }
-      p.hand = sortTiles(p.hand);
-      this.wall.push(...sp.revealedTiles);
-      const { shuffleArray } = require('./tiles');
-      shuffleArray(this.wall);
-      this._addLog(
-        takenNames.length > 0
-          ? `🌾 【${p.nickname}】在【五谷丰登】中换入了【${takenNames.join('、')}】，余牌已洗回牌墙！`
-          : `🌾 【${p.nickname}】在【五谷丰登】中未换牌，明牌已洗回牌墙。`
-      );
-    }
-
-    this.skillPrompt = null;
-    this.subPhase = 'TURN_ACTION';
-    this._startTurnActionTimer();
-    this._emitUpdate({ type: 'skill_subprompt_done', seat });
     return { ok: true };
   }
 
@@ -1028,24 +876,20 @@ class MahjongMatch extends EventEmitter {
       const { fans, totalFan, multiplier } = w.evalRes;
 
       if (winType === 'self_draw') {
-        // Every other player pays baseScore * multiplier
         let totalGain = 0;
         for (let s = 0; s < 4; s++) {
           if (s === w.seat) continue;
-          let pay = this.baseScore * multiplier;
+          const pay = this.baseScore * multiplier;
           beanDeltas[s] -= pay;
           totalGain += pay;
         }
         beanDeltas[w.seat] += totalGain;
       } else {
-        // Discarder / robbed gang player pays
         const loser = this.players[fromSeat];
-        let extraRiskFan = (loser.fortuneActiveThisTurn || loser.fortuneTurns > 0) ? 1 : 0;
-        let effMult = multiplier + extraRiskFan * 2;
+        const extraRiskFan = loser.fortuneActiveThisTurn || loser.fortuneTurns > 0 ? 1 : 0;
+        const effMult = multiplier + extraRiskFan * 2;
         let pay = this.baseScore * effMult * 2;
-        if (loser.swapShield) {
-          pay = Math.round(pay * 0.5);
-        }
+        if (loser.swapShield) pay = Math.round(pay * 0.5);
         beanDeltas[fromSeat] -= pay;
         beanDeltas[w.seat] += pay;
       }
@@ -1096,7 +940,9 @@ class MahjongMatch extends EventEmitter {
       }))
     };
 
-    const names = winnerDetails.map((w) => `【${w.nickname}】(${w.fans.map((f) => f.name).join('·')} ${w.totalFan}番)`).join('、');
+    const names = winnerDetails
+      .map((w) => `【${w.nickname}】(${w.fans.map((f) => f.name).join('·')} ${w.totalFan}番)`)
+      .join('、');
     this._addLog(`🏆 牌局结束！${winLabel}：${names}！`);
     this._emitUpdate({ type: 'settlement', settlement: this.settlement });
     this.emit('finished', this.settlement);
@@ -1107,7 +953,6 @@ class MahjongMatch extends EventEmitter {
     this.phase = 'SETTLEMENT';
     this.subPhase = 'FINISHED';
 
-    // 查叫 (Tenpai bonus)
     const tenpaiSeats = [];
     const nonTenpaiSeats = [];
     for (const p of this.players) {
@@ -1161,42 +1006,35 @@ class MahjongMatch extends EventEmitter {
     const isFinished = this.phase === 'SETTLEMENT';
     const me = viewerSeat !== null && viewerSeat >= 0 && viewerSeat < 4 ? this.players[viewerSeat] : null;
 
-    // Self actions if it's viewer's turn
     let selfActions = null;
-    if (me && this.phase === 'PLAYING') {
-      if (this.subPhase === 'TURN_ACTION' && this.currentTurn === viewerSeat) {
-        const counts = new Map();
-        for (const t of me.hand) counts.set(t.code, (counts.get(t.code) || 0) + 1);
-        const concealedGangs = [];
-        if (this.wall.length > 0) {
-          for (const [code, cnt] of counts.entries()) {
-            if (cnt === 4) concealedGangs.push(code);
-          }
+    if (me && this.phase === 'PLAYING' && this.subPhase === 'TURN_ACTION' && this.currentTurn === viewerSeat) {
+      const counts = new Map();
+      for (const t of me.hand) counts.set(t.code, (counts.get(t.code) || 0) + 1);
+      const concealedGangs = [];
+      if (this.wall.length > 0) {
+        for (const [code, cnt] of counts.entries()) {
+          if (cnt === 4) concealedGangs.push(code);
         }
-        const addedGangs = [];
-        if (this.wall.length > 0) {
-          for (const m of me.melds) {
-            if (m.type === 'peng' && counts.get(m.code) >= 1) {
-              addedGangs.push(m.code);
-            }
-          }
-        }
-        selfActions = {
-          canSelfHu: canWin(me.hand, me.melds),
-          concealedGangs,
-          addedGangs,
-          tingHints: getDiscardTingHints(me.hand, me.melds)
-        };
       }
+      const addedGangs = [];
+      if (this.wall.length > 0) {
+        for (const m of me.melds) {
+          if (m.type === 'peng' && counts.get(m.code) >= 1) addedGangs.push(m.code);
+        }
+      }
+      selfActions = {
+        canSelfHu: canWin(me.hand, me.melds),
+        concealedGangs,
+        addedGangs,
+        tingHints: getDiscardTingHints(me.hand, me.melds)
+      };
     }
 
-    // Current waiting Tenpai tiles when off-turn (13-tile equivalent)
     const myTingWaits =
       me && this.phase === 'PLAYING' && me.hand.length + me.melds.length * 3 === 13
         ? getTingTiles(me.hand, me.melds)
         : [];
 
-    // Claim prompt for viewer
     let claimPrompt = null;
     if (me && this.subPhase === 'CLAIM_WINDOW' && this.claimState) {
       const opts = this.claimState.optionsBySeat[viewerSeat];
@@ -1209,7 +1047,6 @@ class MahjongMatch extends EventEmitter {
       }
     }
 
-    // Robbing Kong prompt for viewer
     let robbingKongPrompt = null;
     if (me && this.subPhase === 'ROBBING_KONG_WINDOW' && this.robbingKongState) {
       if (
@@ -1223,48 +1060,10 @@ class MahjongMatch extends EventEmitter {
       }
     }
 
-    // Skill Counter (无懈可击) prompt for viewer
-    let counterPrompt = null;
-    if (this.subPhase === 'SKILL_COUNTER_WINDOW' && this.pendingSkill) {
-      const ps = this.pendingSkill;
-      const canCounter =
-        me &&
-        ps.activeResponderSeats.includes(viewerSeat) &&
-        !ps.passedSeats.includes(viewerSeat) &&
-        me.skills.some((sk) => sk.cardId === 'nullify' && !sk.used);
-      counterPrompt = {
-        casterSeat: ps.casterSeat,
-        casterName: this.players[ps.casterSeat].nickname,
-        skillId: ps.meta.id,
-        skillName: ps.meta.name,
-        skillTier: ps.meta.tier,
-        targetSeat: ps.targetSeat,
-        targetName: ps.targetSeat !== null ? this.players[ps.targetSeat].nickname : null,
-        counterChain: ps.counterChain,
-        canCounter
-      };
-    }
-
-    // Skill Sub-Prompt (观星占卜 private vs 五谷丰登 public)
-    let skillSubPrompt = null;
-    if (this.subPhase === 'SKILL_SUBPROMPT' && this.skillPrompt) {
-      const sp = this.skillPrompt;
-      if (sp.type === 'astral_peek') {
-        skillSubPrompt = {
-          type: 'astral_peek',
-          seat: sp.seat,
-          isMine: viewerSeat === sp.seat,
-          peekTiles: viewerSeat === sp.seat ? sp.peekTiles : []
-        };
-      } else if (sp.type === 'bountiful_harvest') {
-        skillSubPrompt = {
-          type: 'bountiful_harvest',
-          seat: sp.seat,
-          isMine: viewerSeat === sp.seat,
-          revealedTiles: sp.revealedTiles
-        };
-      }
-    }
+    const astralPeekTiles =
+      me && Array.isArray(me.astralPeekIds)
+        ? me.astralPeekIds.map((id) => this.wall.find((w) => w.id === id)).filter(Boolean)
+        : null;
 
     return {
       roomCode: this.roomCode,
@@ -1281,8 +1080,12 @@ class MahjongMatch extends EventEmitter {
       recentClaimableDiscards: this.getRecentClaimableDiscards(6),
       actionBanner: this.actionBanner,
       logs: this.logs.slice(-20),
+      astralPeekTiles,
       players: this.players.map((pl) => {
         const isViewer = pl.seat === viewerSeat;
+        const hasActiveShield = pl.skills.some(
+          (sk) => sk.cardId === 'nullify' && !sk.used && sk.autoShield !== false
+        );
         return {
           seat: pl.seat,
           wind: pl.wind,
@@ -1299,29 +1102,28 @@ class MahjongMatch extends EventEmitter {
             type: m.type,
             code: m.code,
             fromSeat: m.fromSeat,
-            tiles: m.type === 'angang' && !isViewer && !isFinished
-              ? m.tiles.map((_, idx) => (idx === 3 ? m.tiles[3] : { hidden: true }))
-              : m.tiles
+            tiles:
+              m.type === 'angang' && !isViewer && !isFinished
+                ? m.tiles.map((_, idx) => (idx === 3 ? m.tiles[3] : { hidden: true }))
+                : m.tiles
           })),
           discards: pl.discards,
-          draftStep: pl.draftStep,
-          currentDraftChoices:
-            isViewer && this.phase === 'HEX_DRAFT' && pl.draftStep < 3
-              ? pl.draftRounds[pl.draftStep]
-              : null,
+          draftConfirmed: pl.draftConfirmed,
           skillsCount: pl.skills.length,
           unusedSkillsCount: pl.skills.filter((s) => !s.used).length,
-          skills: isViewer || isFinished
-            ? pl.skills
-            : pl.skills.map((s) => ({
-                used: s.used,
-                cardId: s.used ? s.cardId : null
-              })),
+          skills:
+            isViewer || isFinished
+              ? pl.skills
+              : pl.skills.map((s) => ({
+                  used: s.used,
+                  cardId: s.used ? s.cardId : null
+                })),
           buffs: {
             silenceNextDiscard: pl.silenceNextDiscard,
             fortuneTurns: pl.fortuneTurns,
             eastWindTurnBonus: pl.eastWindTurnBonus,
-            swapShield: pl.swapShield
+            swapShield: pl.swapShield,
+            hasAutoShield: isViewer ? hasActiveShield : false
           }
         };
       }),
@@ -1329,8 +1131,6 @@ class MahjongMatch extends EventEmitter {
       myTingWaits,
       claimPrompt,
       robbingKongPrompt,
-      counterPrompt,
-      skillSubPrompt,
       settlement: this.settlement
     };
   }

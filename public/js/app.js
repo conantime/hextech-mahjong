@@ -21,7 +21,10 @@
     activeSkillModal: null,
     lastDiscardFlashUntil: 0,
     currentTingHints: {},
-    isMyTurnActive: false
+    isMyTurnActive: false,
+    aimingSkill: null, // { instanceId, skillId, castMode }
+    rerollAnimSlot: null,
+    popoverSkillId: null
   };
 
   // ================= UTILITIES =================
@@ -371,25 +374,52 @@
   }
 
   function handleMatchFX(ev) {
+    const viewerSeat = state.room?.match?.viewerSeat ?? 0;
     if (ev.privateToast) {
       showToast(ev.privateToast);
     }
+    if (ev.type === 'draft_reroll') {
+      if (ev.seat === viewerSeat) {
+        state.rerollAnimSlot = ev.slotIndex;
+        window.MahjongAudio.playHexReroll();
+      }
+      return;
+    }
+    if (ev.type === 'shield_toggled') {
+      if (ev.seat === viewerSeat) {
+        window.MahjongAudio.playShieldToggle(ev.armed);
+        showToast(ev.armed ? '🛡️【无懈可击】已开启自动护体' : '⏸️【无懈可击】已切为暂留不用');
+      }
+      return;
+    }
     if (ev.type === 'discard') {
+      state.aimingSkill = null;
       state.lastDiscardFlashUntil = Date.now() + 2400;
       window.MahjongAudio.playTileDiscard();
     } else if (ev.type === 'meld') {
+      state.aimingSkill = null;
       window.MahjongAudio.playMeld();
       const map = { chi: '吃', peng: '碰', gang: '杠', angang: '暗杠' };
       triggerTableSeal(map[ev.meldType] || '鸣牌', state.room?.match?.players[ev.seat]?.nickname || '');
-    } else if (ev.type === 'skill_cast_pending' || ev.type === 'skill_resolved') {
-      window.MahjongAudio.playHexSkill();
-      if (ev.skillName) {
-        triggerTableSeal(ev.skillName, state.room?.match?.players[ev.seat]?.nickname || '海克斯科技');
+    } else if (ev.type === 'skill_resolved') {
+      state.aimingSkill = null;
+      window.MahjongAudio.playSkillById(ev.skillId, ev.tier);
+      if (window.MahjongVFX && ev.vfx) {
+        window.MahjongVFX.playSkillVFX(ev.vfx, viewerSeat);
       }
-    } else if (ev.type === 'skill_countered' || ev.type === 'skill_nullified') {
-      window.MahjongAudio.playHexSkill();
-      triggerTableSeal('无懈可击', '技能效果反制！');
+      if (ev.skillName) {
+        triggerTableSeal(ev.skillName, state.room?.match?.players[ev.seat]?.nickname || '海克斯奇谋');
+      }
+    } else if (ev.type === 'skill_nullified') {
+      state.aimingSkill = null;
+      window.MahjongAudio.playNullifyShield();
+      if (window.MahjongVFX && ev.vfx) {
+        window.MahjongVFX.playSkillVFX(ev.vfx, viewerSeat);
+      }
+      const defName = state.room?.match?.players[ev.bySeat]?.nickname || '';
+      triggerTableSeal('无懈可击', `${defName} 护盾震碎了【${ev.skillName || '技能'}】！`);
     } else if (ev.type === 'settlement') {
+      state.aimingSkill = null;
       window.MahjongAudio.playWin();
     }
   }
@@ -682,19 +712,16 @@
     renderCenterDiscardCallout(m);
 
     // Overlays:
-    // 1. Hex Draft Overlay
+    // 1. Streamlined 1-Screen 3-Card Hex Draft Overlay
     renderHexDraftOverlay(me, m);
 
-    // 2. Skill Counterplay (【无懈可击】) Banner
-    renderCounterOverlay(m);
+    // 2. Inline Aiming / Transmute ±1 / Astral 3-Crystal Bar & Avatar Reticles
+    renderHexInlineBarAndTargets(me, m);
 
-    // 3. Skill SubPrompt (观星占卜 / 五谷丰登)
-    renderSkillSubPromptOverlay(me, m);
-
-    // 4. Settlement Modal
+    // 3. Settlement Modal
     renderSettlementOverlay(m);
 
-    // 5. Battle logs
+    // 4. Battle logs
     renderBattleLogs();
   }
 
@@ -908,6 +935,7 @@
     if (buffs.silenceNextDiscard) list.push(`<span class="buff-chip">🔒禁鸣蓄力</span>`);
     if (buffs.eastWindTurnBonus) list.push(`<span class="buff-chip">🌪️东风+1番</span>`);
     if (buffs.swapShield) list.push(`<span class="buff-chip">🛡️天命护体</span>`);
+    if (buffs.hasAutoShield) list.push(`<span class="buff-chip" style="border-color:#22d3ee;color:#a5f3fc;background:rgba(34,211,238,0.2);">🛡️无懈护盾</span>`);
     return list.length ? `<div class="buff-badges-row">${list.join('')}</div>` : '';
   }
 
@@ -924,7 +952,7 @@
       .join('');
 
     const plaqueHtml = `
-      <div class="opp-plaque ${isTurn ? 'active-turn' : ''}">
+      <div class="opp-plaque ${isTurn ? 'active-turn' : ''}" data-target-seat="${pl.seat}">
         <div class="opp-avatar">
           <span>${esc(pl.avatar)}</span>
           <span class="opp-wind-tag">${esc(pl.wind)}</span>
@@ -980,67 +1008,114 @@
 
   function renderSelfZone(me, m) {
     const isMyTurn = m.phase === 'PLAYING' && m.subPhase === 'TURN_ACTION' && m.currentTurn === me.seat;
+    if (!isMyTurn && state.aimingSkill) {
+      state.aimingSkill = null;
+    }
 
     // 1. Self Player Plaque
     const plaque = $('self-player-plaque');
     plaque.className = `self-player-plaque ${isMyTurn ? 'my-turn' : ''}`;
+    plaque.dataset.targetSeat = String(me.seat);
     plaque.innerHTML = `
       <div class="opp-avatar">
         <span>${esc(me.avatar)}</span>
         <span class="opp-wind-tag">${esc(me.wind)}</span>
       </div>
       <div class="opp-meta">
-        <div class="opp-name">${esc(me.nickname)} ${isMyTurn ? '<span style="color:#fbbf24;">(你的回合)</span>' : ''}</div>
-        <div class="opp-beans">◈ ${Number(me.beans || 0).toLocaleString()} 欢乐豆</div>
+        <div class="opp-name">${esc(me.nickname)} ${isMyTurn ? '<span style="color:#fbbf24;">(出牌)</span>' : ''}</div>
+        <div class="opp-beans">◈ ${Number(me.beans || 0).toLocaleString()}</div>
         ${renderBuffBadgesHTML(me.buffs)}
       </div>
     `;
 
-    // 2. 3 Hex Skill Cards Dock
+    // 2. 3 Streamlined Hextech Emblem Capsules (1-Tap / Direct Target / Long-press Info)
     const dock = $('self-hex-dock');
     dock.innerHTML = (me.skills || [])
       .map((inst) => {
         const meta = state.skillMap.get(inst.cardId);
         if (!meta) return '';
+        const isNullify = meta.id === 'nullify';
+        const isArmedShield = isNullify && !inst.used && inst.autoShield !== false;
+        const isAimingThis = state.aimingSkill && state.aimingSkill.instanceId === inst.instanceId;
+
         const canCastNow =
           !inst.used &&
-          !meta.isReactiveCounter &&
+          !isNullify &&
           isMyTurn &&
           !(meta.id === 'hand_swap' && m.wallCount < 44) &&
-          !(meta.id === 'four_wind_carousel' && m.wallCount < 40);
+          !(meta.id === 'four_wind_carousel' && m.wallCount < 40) &&
+          !(meta.id === 'graveyard_recall' && (m.recentClaimableDiscards || []).length === 0);
 
         const color =
           meta.tier === 'prismatic' ? '#f0abfc' : meta.tier === 'gold' ? '#facc15' : '#cbd5e1';
 
+        let statusText = '';
+        if (inst.used) statusText = '已生效';
+        else if (isNullify) statusText = isArmedShield ? '🛡️自动护体' : '⏸️暂留';
+        else if (isAimingThis) statusText = '🎯选目标...';
+        else if (canCastNow) {
+          statusText =
+            meta.castMode === 'target_opponent' || meta.castMode === 'target_any'
+              ? '⚡点此瞄准'
+              : meta.castMode === 'tile_delta'
+                ? '⚡点此±1'
+                : '⚡一键瞬发';
+        } else {
+          statusText = '待机';
+        }
+
         return `
-          <button type="button"
-            class="hex-mini-card tier-${meta.tier} ${inst.used ? 'used' : ''} ${canCastNow ? 'castable' : ''}"
-            data-instance-id="${esc(inst.instanceId)}"
-            data-skill-id="${esc(meta.id)}">
+          <div class="hex-mini-card tier-${meta.tier} ${inst.used ? 'used' : ''} ${canCastNow || isArmedShield ? 'castable' : ''} ${isAimingThis ? 'aiming-active' : ''}"
+               data-instance-id="${esc(inst.instanceId)}"
+               data-skill-id="${esc(meta.id)}">
             <div class="hex-mini-icon" style="color:${color}">
               ${window.TilesUI.getHexIconSVG(meta.icon)}
             </div>
-            <div>
+            <div class="hex-mini-body">
               <div class="hex-mini-title">${esc(meta.name)}</div>
-              <div class="hex-mini-sub">${
-                inst.used
-                  ? '已发动'
-                  : meta.isReactiveCounter
-                    ? '被动响应反制'
-                    : canCastNow
-                      ? '⚡ 点击施放'
-                      : '点击查看详情'
-              }</div>
+              <div class="hex-mini-sub">${esc(statusText)}</div>
             </div>
-          </button>
+            <button type="button" class="hex-info-dot" data-info-skill="${esc(meta.id)}" title="查看触发场景/时机/结果">?</button>
+          </div>
         `;
       })
       .join('');
 
-    dock.querySelectorAll('.hex-mini-card').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        window.MahjongAudio.playClick();
-        openSkillCasterModal(btn.dataset.instanceId, btn.dataset.skillId);
+    dock.querySelectorAll('.hex-mini-card').forEach((cardEl) => {
+      let pressTimer = null;
+      let longPressed = false;
+      const skillId = cardEl.dataset.skillId;
+      const instanceId = cardEl.dataset.instanceId;
+
+      cardEl.addEventListener('pointerdown', (e) => {
+        if (e.target.closest('.hex-info-dot')) return;
+        longPressed = false;
+        pressTimer = setTimeout(() => {
+          longPressed = true;
+          window.MahjongAudio.playClick();
+          toggleHexTagPopover(skillId);
+        }, 380);
+      });
+
+      const clearPress = () => {
+        if (pressTimer) {
+          clearTimeout(pressTimer);
+          pressTimer = null;
+        }
+      };
+      cardEl.addEventListener('pointerup', clearPress);
+      cardEl.addEventListener('pointerleave', clearPress);
+      cardEl.addEventListener('pointercancel', clearPress);
+
+      cardEl.addEventListener('click', (e) => {
+        if (e.target.closest('.hex-info-dot')) {
+          e.stopPropagation();
+          window.MahjongAudio.playClick();
+          toggleHexTagPopover(skillId);
+          return;
+        }
+        if (longPressed) return;
+        handleHexCapsuleAction(instanceId, skillId, me, m);
       });
     });
 
@@ -1192,7 +1267,12 @@
     }
     const m = state.room?.match;
     const me = m ? m.players[m.viewerSeat] : null;
-    if (me && m) updateTingBarAndDiscardCTA(me, m);
+    if (me && m) {
+      updateTingBarAndDiscardCTA(me, m);
+      if (state.aimingSkill?.castMode === 'tile_delta') {
+        renderHexInlineBarAndTargets(me, m);
+      }
+    }
     applyHandDynamicOverlap();
   }
 
@@ -1437,582 +1517,282 @@
     });
   }
 
-  // ================= OVERLAYS: HEX DRAFT, COUNTERPLAY, SKILL CASTER, SETTLEMENT =================
-  function renderHexDraftOverlay(me, m) {
-    const overlay = $('overlay-hex-draft');
-    if (m.phase !== 'HEX_DRAFT') {
-      overlay.classList.add('hidden');
+  // ================= ZERO-MODAL HEXTECH INTERACTION & 1-SCREEN DRAFT =================
+  function toggleHexTagPopover(skillId) {
+    const pop = $('hex-tag-popover');
+    if (!pop) return;
+    if (state.popoverSkillId === skillId && !pop.classList.contains('hidden')) {
+      state.popoverSkillId = null;
+      pop.classList.add('hidden');
       return;
     }
-    overlay.classList.remove('hidden');
-
-    const roundNames = ['第 1 / 3 轮 · 白银海克斯', '第 2 / 3 轮 · 黄金海克斯', '第 3 / 3 轮 · 棱彩海克斯'];
-    $('draft-round-title').textContent =
-      me.draftStep < 3 ? `海克斯赋能 · ${roundNames[me.draftStep]}` : '海克斯三卡构筑完毕';
-
-    const row = $('draft-cards-row');
-    const waitHint = $('draft-waiting-hint');
-
-    if (me.draftStep >= 3 || !me.currentDraftChoices) {
-      row.innerHTML = (me.skills || [])
-        .map((inst) => {
-          const sk = state.skillMap.get(inst.cardId);
-          return sk
-            ? window.TilesUI.renderFullHexCardHTML(sk, {
-                ctaHtml: `<div class="ready-tag" style="text-align:center;">✓ 已收入本局手牌</div>`
-              })
-            : '';
-        })
-        .join('');
-      waitHint.classList.remove('hidden');
-      return;
-    }
-
-    waitHint.classList.add('hidden');
-    row.innerHTML = me.currentDraftChoices
-      .map((id) => {
-        const sk = state.skillMap.get(id);
-        if (!sk) return '';
-        return window.TilesUI.renderFullHexCardHTML(sk, {
-          selectable: true,
-          ctaHtml: `<button type="button" class="btn-hex-primary btn-block">选择【${esc(sk.name)}】</button>`
-        });
-      })
-      .join('');
-
-    row.querySelectorAll('.hex-full-card.selectable').forEach((cardEl) => {
-      cardEl.addEventListener('click', () => {
-        window.MahjongAudio.playHexSkill();
-        wsSend({ type: 'hex_pick', cardId: cardEl.dataset.skillId });
-      });
-    });
+    const sk = state.skillMap.get(skillId);
+    if (!sk) return;
+    state.popoverSkillId = skillId;
+    pop.innerHTML = `
+      <div class="pop-head">
+        <strong>${esc(sk.name)}</strong>
+        <span class="room-code-pill">${esc(sk.tierLabel)}</span>
+      </div>
+      <div class="pop-tag-line"><b>◆ 场景</b><span>${esc(sk.triggerScene)}</span></div>
+      <div class="pop-tag-line"><b>⏱ 时机</b><span>${esc(sk.triggerTiming)}</span></div>
+      <div class="pop-tag-line"><b>✦ 结果</b><span>${esc(sk.triggerEffect)}</span></div>
+    `;
+    pop.classList.remove('hidden');
   }
 
-  function renderCounterOverlay(m) {
-    const overlay = $('overlay-skill-counter');
-    const cp = m.counterPrompt;
-    if (!cp) {
-      overlay.classList.add('hidden');
-      return;
-    }
-    overlay.classList.remove('hidden');
-
-    const chainLen = cp.counterChain?.length || 0;
-    let desc = `雀士【${cp.casterName}】发动了海克斯技能【${cp.skillName}】${
-      cp.targetName ? `（目标：${cp.targetName}）` : ''
-    }！`;
-    if (chainLen > 0) {
-      const last = cp.counterChain[chainLen - 1];
-      desc +=
-        chainLen % 2 === 1
-          ? ` — 【${last.nickname}】已打出【无懈可击】（可继续反无懈）！`
-          : ` — 【${last.nickname}】已反制上一张无懈可击，原技能即将生效！`;
-    }
-    $('counter-alert-desc').textContent = desc;
-
-    const actions = $('counter-actions-row');
-    if (cp.canCounter) {
-      actions.innerHTML = `
-        <button type="button" id="btn-do-nullify" class="btn-hex-cyan">🛡️ 发动【无懈可击】反制！</button>
-        <button type="button" id="btn-pass-nullify" class="btn-hex-ghost">放弃反制</button>
-      `;
-      $('btn-do-nullify').onclick = () => {
-        window.MahjongAudio.playHexSkill();
-        wsSend({ type: 'skill_counter', decision: 'nullify' });
-      };
-      $('btn-pass-nullify').onclick = () => {
-        wsSend({ type: 'skill_counter', decision: 'pass' });
-      };
-    } else {
-      actions.innerHTML = `<span style="font-size:0.84rem;color:var(--text-secondary);">等待持有【无懈可击】的雀士响应中...</span>`;
-    }
-  }
-
-  function openSkillCasterModal(instanceId, skillId) {
-    const m = state.room?.match;
-    if (!m) return;
-    const me = m.players[m.viewerSeat];
+  function handleHexCapsuleAction(instanceId, skillId, me, m) {
     const inst = (me.skills || []).find((s) => s.instanceId === instanceId);
     const meta = state.skillMap.get(skillId);
     if (!inst || !meta) return;
 
+    // Hide any open info popover
+    $('hex-tag-popover')?.classList.add('hidden');
+    state.popoverSkillId = null;
+
+    if (inst.used) {
+      toggleHexTagPopover(skillId);
+      return;
+    }
+
+    // 1. 【无懈可击】 1-tap toggle Auto-Shield Arm / Disarm!
+    if (meta.id === 'nullify') {
+      wsSend({ type: 'toggle_nullify', instanceId });
+      return;
+    }
+
     const isMyTurn = m.phase === 'PLAYING' && m.subPhase === 'TURN_ACTION' && m.currentTurn === me.seat;
-    const canCast = !inst.used && !meta.isReactiveCounter && isMyTurn;
-
-    const overlay = $('overlay-skill-caster');
-    const box = $('skill-caster-box');
-
-    let configHtml = '';
-    if (!canCast) {
-      const reason = inst.used
-        ? '此海克斯技能牌本局已经发动过了（每张限用1次）。'
-        : meta.isReactiveCounter
-          ? '【无懈可击】属于被动反制牌：当其他玩家施放海克斯技能时，系统将自动弹出响应按钮供你一键反制！'
-          : '请在轮到你自己的回合（摸牌后、出牌前）点击施放此技能。';
-      configHtml = `<div class="caster-section"><div class="chat-item system">${esc(reason)}</div></div>`;
-    } else {
-      configHtml = buildSkillInteractiveInputsHTML(meta, me, m);
+    if (!isMyTurn) {
+      toggleHexTagPopover(skillId);
+      showToast('轮到你的出牌回合即可一键施放！');
+      return;
     }
 
-    box.innerHTML = `
-      <div class="modal-head">
-        <h3>⚡ 海克斯技能详情与施放</h3>
-        <button type="button" class="btn-close-x" id="btn-close-skill-caster">✕</button>
-      </div>
-      ${window.TilesUI.renderFullHexCardHTML(meta)}
-      ${configHtml}
-    `;
+    // Toggle off if already aiming this exact skill
+    if (state.aimingSkill && state.aimingSkill.instanceId === instanceId) {
+      state.aimingSkill = null;
+      renderGameArena();
+      return;
+    }
 
+    // 2. Instant 1-Tap Skills (0 parameters, 0 popups!)
+    if (meta.castMode === 'instant') {
+      state.aimingSkill = null;
+      wsSend({
+        type: 'cast_skill',
+        instanceId,
+        payload: { selectedTileId: state.selectedTileId }
+      });
+      return;
+    }
+
+    // 3. Direct Table Avatar Targeting (顺手牵羊 / 移形换影 / 两极反转)
+    if (meta.castMode === 'target_opponent' || meta.castMode === 'target_any') {
+      if (meta.id === 'hand_swap' && m.wallCount < 44) {
+        showToast('【移形换影】仅限余牌 ≥ 44 张的中前期使用', 'warn');
+        return;
+      }
+      window.MahjongAudio.playHexAim();
+      state.aimingSkill = {
+        instanceId,
+        skillId: meta.id,
+        skillName: meta.name,
+        castMode: meta.castMode
+      };
+      renderGameArena();
+      return;
+    }
+
+    // 4. Inline ±1 Tile Bubble (偷梁换柱)
+    if (meta.castMode === 'tile_delta') {
+      const hand = me.hand || [];
+      let curSel = hand.find((t) => t.id === state.selectedTileId);
+      if (!curSel || curSel.suit === 'z') {
+        const firstSuited = hand.find((t) => t.suit !== 'z');
+        if (!firstSuited) {
+          showToast('手中没有可微调的万/筒/条序数牌', 'warn');
+          return;
+        }
+        state.selectedTileId = firstSuited.id;
+      }
+      window.MahjongAudio.playHexAim();
+      state.aimingSkill = {
+        instanceId,
+        skillId: meta.id,
+        skillName: meta.name,
+        castMode: 'tile_delta'
+      };
+      renderGameArena();
+    }
+  }
+
+  function renderHexInlineBarAndTargets(me, m) {
+    const bar = $('hex-inline-bar');
+    if (!bar) return;
+
+    // Clear all reticle classes first
+    document.querySelectorAll('.opp-plaque, .self-player-plaque').forEach((el) => {
+      el.classList.remove('hex-targetable');
+      el.onclick = null;
+    });
+
+    // Priority A: Active Aiming Mode (Direct Avatar Tap or ±1 Pill)
+    if (state.aimingSkill) {
+      const aim = state.aimingSkill;
+
+      if (aim.castMode === 'target_opponent' || aim.castMode === 'target_any') {
+        const selector =
+          aim.castMode === 'target_any' ? '.opp-plaque, .self-player-plaque' : '.opp-plaque';
+        document.querySelectorAll(selector).forEach((el) => {
+          const tSeat = Number(el.dataset.targetSeat);
+          if (!Number.isInteger(tSeat)) return;
+          if (aim.castMode === 'target_opponent' && tSeat === me.seat) return;
+          el.classList.add('hex-targetable');
+          el.onclick = (e) => {
+            e.stopPropagation();
+            const instanceId = aim.instanceId;
+            state.aimingSkill = null;
+            wsSend({
+              type: 'cast_skill',
+              instanceId,
+              payload: {
+                targetSeat: tSeat,
+                selectedTileId: state.selectedTileId
+              }
+            });
+          };
+        });
+
+        bar.classList.remove('hidden');
+        bar.innerHTML = `
+          <span>🎯 请直接点击牌桌上闪烁的头像施放【${esc(aim.skillName)}】</span>
+          <button type="button" class="mini-cancel-aim" id="btn-cancel-aim">取消</button>
+        `;
+        $('btn-cancel-aim').onclick = () => {
+          state.aimingSkill = null;
+          renderGameArena();
+        };
+        return;
+      }
+
+      if (aim.castMode === 'tile_delta') {
+        const selTile = (me.hand || []).find((t) => t.id === state.selectedTileId && t.suit !== 'z');
+        if (!selTile) {
+          state.aimingSkill = null;
+          bar.classList.add('hidden');
+          return;
+        }
+        const canMinus = selTile.num > 1;
+        const canPlus = selTile.num < 9;
+        bar.classList.remove('hidden');
+        bar.innerHTML = `
+          <span>⚙️ 偷梁换柱【${esc(selTile.name)}】：</span>
+          ${canMinus ? `<button type="button" class="btn-inline-delta" data-delta="-1">点数 -1</button>` : ''}
+          ${canPlus ? `<button type="button" class="btn-inline-delta" data-delta="1">点数 +1</button>` : ''}
+          <button type="button" class="mini-cancel-aim" id="btn-cancel-aim">取消</button>
+        `;
+        bar.querySelectorAll('.btn-inline-delta').forEach((b) => {
+          b.onclick = () => {
+            const delta = Number(b.dataset.delta);
+            const instanceId = aim.instanceId;
+            state.aimingSkill = null;
+            wsSend({
+              type: 'cast_skill',
+              instanceId,
+              payload: { tileId: selTile.id, delta }
+            });
+          };
+        });
+        $('btn-cancel-aim').onclick = () => {
+          state.aimingSkill = null;
+          renderGameArena();
+        };
+        return;
+      }
+    }
+
+    // Priority B: Non-blocking Floating 3-Crystal Bar from 【观星占卜】!
+    if (Array.isArray(m.astralPeekTiles) && m.astralPeekTiles.length > 0) {
+      bar.classList.remove('hidden');
+      bar.innerHTML = `
+        <span>🔮 观星天机（点任意1张换入）：</span>
+        <div class="astral-inline-tiles">
+          ${m.astralPeekTiles
+            .map(
+              (t) => `
+              <button type="button" class="mj-tile xs interactive btn-astral-pick" data-wtid="${t.id}" title="点击换入 ${esc(t.name)}">
+                ${window.TilesUI.getTileSVG(t.code)}
+              </button>
+            `
+            )
+            .join('')}
+        </div>
+      `;
+      bar.querySelectorAll('.btn-astral-pick').forEach((b) => {
+        b.onclick = () => {
+          wsSend({
+            type: 'astral_swap',
+            wallTileId: Number(b.dataset.wtid),
+            handTileId: state.selectedTileId
+          });
+        };
+      });
+      return;
+    }
+
+    bar.classList.add('hidden');
+    bar.innerHTML = '';
+  }
+
+  function renderHexDraftOverlay(me, m) {
+    const overlay = $('overlay-hex-draft');
+    if (m.phase !== 'HEX_DRAFT') {
+      overlay.classList.add('hidden');
+      state.rerollAnimSlot = null;
+      return;
+    }
     overlay.classList.remove('hidden');
-    $('btn-close-skill-caster').onclick = () => overlay.classList.add('hidden');
 
-    if (canCast) {
-      bindSkillInteractiveForm(box, overlay, inst, meta, me, m);
-    }
-  }
+    const row = $('draft-cards-row');
+    const confirmBtn = $('btn-confirm-hex-draft');
+    const waitHint = $('draft-waiting-hint');
 
-  function buildSkillInteractiveInputsHTML(meta, me, m) {
-    const opponents = m.players.filter((p) => p.seat !== me.seat);
+    row.innerHTML = (me.skills || [])
+      .map((inst, idx) => {
+        const sk = state.skillMap.get(inst.cardId);
+        if (!sk) return '';
+        const animClass = state.rerollAnimSlot === idx ? 'reroll-flip-anim' : '';
+        const ctaHtml = me.draftConfirmed
+          ? `<div class="ready-tag" style="text-align:center;">✓ 已锁定出战</div>`
+          : inst.rerolled
+            ? `<button type="button" class="btn-hex-ghost btn-block" disabled>✓ 已刷新过</button>`
+            : `<button type="button" class="btn-hex-cyan btn-block btn-reroll-slot" data-slot="${idx}">🎲 换一张 (免费1次)</button>`;
 
-    switch (meta.targetType) {
-      case 'none':
-        return `
-          <div class="caster-section" style="text-align:right;">
-            <button type="button" id="btn-confirm-cast-skill" class="btn-hex-primary btn-block">⚡ 立即发动【${esc(meta.name)}】</button>
-          </div>
-        `;
+        return `<div class="draft-slot-wrap ${animClass}">${window.TilesUI.renderFullHexCardHTML(sk, { ctaHtml })}</div>`;
+      })
+      .join('');
 
-      case 'any_player':
-        return `
-          <div class="caster-section">
-            <div class="caster-section-title">1. 选择【两极反转】数牌镜像的目标（同时牌桌顺/逆时针立即翻转）：</div>
-            <div class="target-players-grid" id="caster-target-grid">
-              ${m.players
-                .map(
-                  (p, i) => `
-                  <button type="button" class="target-player-btn ${i === 0 ? 'selected' : ''}" data-seat="${p.seat}">
-                    <span style="font-size:1.3rem;">${esc(p.avatar)}</span>
-                    <div>
-                      <div style="font-weight:700;font-size:0.84rem;">${esc(p.nickname)} ${p.seat === me.seat ? '(自己)' : ''}</div>
-                      <div style="font-size:0.72rem;color:var(--text-muted);">暗牌 ${p.handCount} 张</div>
-                    </div>
-                  </button>
-                `
-                )
-                .join('')}
-            </div>
-          </div>
-          <div class="caster-section">
-            <button type="button" id="btn-confirm-cast-skill" class="btn-hex-primary btn-block">☯ 确认发动【两极反转】</button>
-          </div>
-        `;
+    state.rerollAnimSlot = null;
 
-      case 'opponent_and_give_tile':
-      case 'opponent_and_keep_tile': {
-        const isSwap = meta.id === 'hand_swap';
-        if (isSwap && m.wallCount < 44) {
-          return `<div class="caster-section"><div class="form-error">当前牌墙余牌 ${m.wallCount} 张（需 ≥ 44 张中前期方可发动移形换影）</div></div>`;
-        }
-        return `
-          <div class="caster-section">
-            <div class="caster-section-title">1. 选择目标对手：</div>
-            <div class="target-players-grid" id="caster-target-grid">
-              ${opponents
-                .map(
-                  (p, i) => `
-                  <button type="button" class="target-player-btn ${i === 0 ? 'selected' : ''}" data-seat="${p.seat}">
-                    <span style="font-size:1.3rem;">${esc(p.avatar)}</span>
-                    <div>
-                      <div style="font-weight:700;font-size:0.84rem;">${esc(p.nickname)}</div>
-                      <div style="font-size:0.72rem;color:var(--text-muted);">暗牌 ${p.handCount} 张</div>
-                    </div>
-                  </button>
-                `
-                )
-                .join('')}
-            </div>
-          </div>
-          <div class="caster-section">
-            <div class="caster-section-title">${
-              isSwap
-                ? '2. 选择 1 张保留在自己手中的牌（其余暗牌将与对手等量整体互换）：'
-                : '2. 选择 1 张要塞给对方的手牌（同时随机顺走对方 1 张暗牌）：'
-            }</div>
-            <div class="tile-picker-row" id="caster-hand-picker">
-              ${(me.hand || [])
-                .map(
-                  (t, i) => `
-                  <div class="mj-tile sm interactive ${i === me.hand.length - 1 ? 'selected' : ''}" data-tid="${t.id}" title="${esc(t.name)}">
-                    ${window.TilesUI.getTileSVG(t.code)}
-                  </div>
-                `
-                )
-                .join('')}
-            </div>
-          </div>
-          <div class="caster-section">
-            <button type="button" id="btn-confirm-cast-skill" class="btn-hex-primary btn-block">⚡ 确认发动【${esc(meta.name)}】</button>
-          </div>
-        `;
+    row.querySelectorAll('.btn-reroll-slot').forEach((btn) => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        wsSend({ type: 'hex_reroll', slotIndex: Number(btn.dataset.slot) });
+      });
+    });
+
+    if (me.draftConfirmed) {
+      confirmBtn?.parentElement?.classList.add('hidden');
+      waitHint.classList.remove('hidden');
+    } else {
+      confirmBtn?.parentElement?.classList.remove('hidden');
+      waitHint.classList.add('hidden');
+      if (confirmBtn) {
+        confirmBtn.onclick = () => {
+          window.MahjongAudio.playHexSkill('prismatic');
+          wsSend({ type: 'hex_confirm' });
+        };
       }
-
-      case 'river_swap': {
-        const recents = m.recentClaimableDiscards || [];
-        if (recents.length === 0) {
-          return `<div class="caster-section"><div class="form-error">当前牌河暂无可拾回的有效弃牌</div></div>`;
-        }
-        return `
-          <div class="caster-section">
-            <div class="caster-section-title">1. 从全场最近 6 张弃牌中挑选 1 张取回手牌：</div>
-            <div class="tile-picker-row" id="caster-river-picker">
-              ${recents
-                .map(
-                  (d, i) => `
-                  <div class="mj-tile sm interactive ${i === 0 ? 'selected' : ''}" data-duid="${d.discardUid}" title="${esc(d.tile.name)}">
-                    ${window.TilesUI.getTileSVG(d.tile.code)}
-                  </div>
-                `
-                )
-                .join('')}
-            </div>
-          </div>
-          <div class="caster-section">
-            <div class="caster-section-title">2. 选择自己手牌中 1 张替换放入该弃牌位置：</div>
-            <div class="tile-picker-row" id="caster-hand-picker">
-              ${(me.hand || [])
-                .map(
-                  (t, i) => `
-                  <div class="mj-tile sm interactive ${i === me.hand.length - 1 ? 'selected' : ''}" data-tid="${t.id}" title="${esc(t.name)}">
-                    ${window.TilesUI.getTileSVG(t.code)}
-                  </div>
-                `
-                )
-                .join('')}
-            </div>
-          </div>
-          <div class="caster-section">
-            <button type="button" id="btn-confirm-cast-skill" class="btn-hex-primary btn-block">🕯️ 确认发动【借尸还魂】</button>
-          </div>
-        `;
-      }
-
-      case 'transmute': {
-        const suited = (me.hand || []).filter((t) => t.suit !== 'z');
-        if (suited.length === 0) {
-          return `<div class="caster-section"><div class="form-error">手牌中没有可升降点数的序数牌（万/筒/条）</div></div>`;
-        }
-        return `
-          <div class="caster-section">
-            <div class="caster-section-title">1. 选择 1 张需要微调点数的序数手牌：</div>
-            <div class="tile-picker-row" id="caster-hand-picker">
-              ${suited
-                .map(
-                  (t, i) => `
-                  <div class="mj-tile sm interactive ${i === 0 ? 'selected' : ''}" data-tid="${t.id}" data-num="${t.num}" title="${esc(t.name)}">
-                    ${window.TilesUI.getTileSVG(t.code)}
-                  </div>
-                `
-                )
-                .join('')}
-            </div>
-          </div>
-          <div class="caster-section">
-            <div class="caster-section-title">2. 选择点数微调方向：</div>
-            <div style="display:flex;gap:10px;" id="caster-delta-picker">
-              <button type="button" class="tier-chip active" data-delta="-1" style="flex:1;">点数 -1（向小微调）</button>
-              <button type="button" class="tier-chip" data-delta="1" style="flex:1;">点数 +1（向大微调）</button>
-            </div>
-          </div>
-          <div class="caster-section">
-            <button type="button" id="btn-confirm-cast-skill" class="btn-hex-primary btn-block">⚙️ 确认发动【偷梁换柱】</button>
-          </div>
-        `;
-      }
-
-      case 'multi_tiles_1_3': {
-        return `
-          <div class="caster-section">
-            <div class="caster-section-title">点击选择 1 ~ 3 张想要洗回牌墙重摸的手牌：</div>
-            <div class="tile-picker-row" id="caster-multi-picker">
-              ${(me.hand || [])
-                .map(
-                  (t, i) => `
-                  <div class="mj-tile sm interactive ${i === me.hand.length - 1 ? 'selected' : ''}" data-tid="${t.id}" title="${esc(t.name)}">
-                    ${window.TilesUI.getTileSVG(t.code)}
-                  </div>
-                `
-                )
-                .join('')}
-            </div>
-          </div>
-          <div class="caster-section">
-            <button type="button" id="btn-confirm-cast-skill" class="btn-hex-primary btn-block">🌪️ 确认发动【借东风】重铸手牌</button>
-          </div>
-        `;
-      }
-
-      default:
-        return '';
-    }
-  }
-
-  function bindSkillInteractiveForm(box, overlay, inst, meta) {
-    // Target player single-select
-    const targetGrid = box.querySelector('#caster-target-grid');
-    if (targetGrid) {
-      targetGrid.querySelectorAll('.target-player-btn').forEach((btn) => {
-        btn.addEventListener('click', () => {
-          targetGrid.querySelectorAll('.target-player-btn').forEach((b) => b.classList.remove('selected'));
-          btn.classList.add('selected');
-        });
-      });
-    }
-
-    // Single tile picker
-    const handPicker = box.querySelector('#caster-hand-picker');
-    if (handPicker) {
-      handPicker.querySelectorAll('.mj-tile').forEach((el) => {
-        el.addEventListener('click', () => {
-          handPicker.querySelectorAll('.mj-tile').forEach((x) => x.classList.remove('selected'));
-          el.classList.add('selected');
-        });
-      });
-    }
-
-    const riverPicker = box.querySelector('#caster-river-picker');
-    if (riverPicker) {
-      riverPicker.querySelectorAll('.mj-tile').forEach((el) => {
-        el.addEventListener('click', () => {
-          riverPicker.querySelectorAll('.mj-tile').forEach((x) => x.classList.remove('selected'));
-          el.classList.add('selected');
-        });
-      });
-    }
-
-    const deltaPicker = box.querySelector('#caster-delta-picker');
-    if (deltaPicker) {
-      deltaPicker.querySelectorAll('.tier-chip').forEach((el) => {
-        el.addEventListener('click', () => {
-          deltaPicker.querySelectorAll('.tier-chip').forEach((x) => x.classList.remove('active'));
-          el.classList.add('active');
-        });
-      });
-    }
-
-    // Multi tile picker (1..3)
-    const multiPicker = box.querySelector('#caster-multi-picker');
-    if (multiPicker) {
-      multiPicker.querySelectorAll('.mj-tile').forEach((el) => {
-        el.addEventListener('click', () => {
-          if (el.classList.contains('selected')) {
-            el.classList.remove('selected');
-          } else {
-            const cur = multiPicker.querySelectorAll('.mj-tile.selected').length;
-            if (cur >= 3) {
-              showToast('最多选择 3 张手牌重铸', 'warn');
-              return;
-            }
-            el.classList.add('selected');
-          }
-        });
-      });
-    }
-
-    const confirmBtn = box.querySelector('#btn-confirm-cast-skill');
-    if (confirmBtn) {
-      confirmBtn.addEventListener('click', () => {
-        const payload = {};
-        if (targetGrid) {
-          const sel = targetGrid.querySelector('.target-player-btn.selected');
-          if (sel) payload.targetSeat = Number(sel.dataset.seat);
-        }
-        if (handPicker) {
-          const sel = handPicker.querySelector('.mj-tile.selected');
-          if (sel) {
-            const tid = Number(sel.dataset.tid);
-            if (meta.id === 'hand_swap') payload.keepTileId = tid;
-            else if (meta.id === 'tile_transmute') payload.tileId = tid;
-            else payload.giveTileId = tid;
-          }
-        }
-        if (riverPicker) {
-          const sel = riverPicker.querySelector('.mj-tile.selected');
-          if (sel) payload.discardUid = Number(sel.dataset.duid);
-        }
-        if (deltaPicker) {
-          const sel = deltaPicker.querySelector('.tier-chip.active');
-          if (sel) {
-            let delta = Number(sel.dataset.delta);
-            const tileEl = handPicker?.querySelector('.mj-tile.selected');
-            const num = Number(tileEl?.dataset.num || 5);
-            if (num === 1 && delta === -1) delta = 1;
-            if (num === 9 && delta === 1) delta = -1;
-            payload.delta = delta;
-          }
-        }
-        if (multiPicker) {
-          const sels = Array.from(multiPicker.querySelectorAll('.mj-tile.selected')).map((el) =>
-            Number(el.dataset.tid)
-          );
-          if (sels.length === 0) {
-            showToast('请至少选择 1 张手牌', 'warn');
-            return;
-          }
-          payload.tileIds = sels;
-        }
-
-        overlay.classList.add('hidden');
-        wsSend({
-          type: 'cast_skill',
-          instanceId: inst.instanceId,
-          payload
-        });
-      });
-    }
-  }
-
-  function renderSkillSubPromptOverlay(me, m) {
-    const sp = m.skillSubPrompt;
-    if (!sp || !sp.isMine) return;
-
-    const overlay = $('overlay-skill-caster');
-    const box = $('skill-caster-box');
-
-    if (sp.type === 'astral_peek') {
-      box.innerHTML = `
-        <div class="modal-head">
-          <h3>🔮 【观星占卜】· 牌墙顶端 4 张天机牌（仅你可见）</h3>
-        </div>
-        <div class="caster-section">
-          <div class="caster-section-title">1. 选择 1 张想要秘密换入的牌墙顶牌：</div>
-          <div class="tile-picker-row" id="sub-wall-picker">
-            ${sp.peekTiles
-              .map(
-                (t, i) => `
-                <div class="mj-tile sm interactive ${i === 0 ? 'selected' : ''}" data-tid="${t.id}" title="${esc(t.name)}">
-                  ${window.TilesUI.getTileSVG(t.code)}
-                </div>
-              `
-              )
-              .join('')}
-          </div>
-        </div>
-        <div class="caster-section">
-          <div class="caster-section-title">2. 选择 1 张放回牌墙顶的自身手牌：</div>
-          <div class="tile-picker-row" id="sub-hand-picker">
-            ${(me.hand || [])
-              .map(
-                (t, i) => `
-                <div class="mj-tile sm interactive ${i === me.hand.length - 1 ? 'selected' : ''}" data-tid="${t.id}" title="${esc(t.name)}">
-                  ${window.TilesUI.getTileSVG(t.code)}
-                </div>
-              `
-              )
-              .join('')}
-          </div>
-        </div>
-        <div class="caster-section" style="display:flex;gap:10px;">
-          <button type="button" id="btn-sub-swap" class="btn-hex-primary" style="flex:1;">确认秘密互换</button>
-          <button type="button" id="btn-sub-skip" class="btn-hex-ghost">不换牌直接完成</button>
-        </div>
-      `;
-      overlay.classList.remove('hidden');
-
-      ['sub-wall-picker', 'sub-hand-picker'].forEach((pid) => {
-        const pEl = box.querySelector(`#${pid}`);
-        pEl.querySelectorAll('.mj-tile').forEach((el) => {
-          el.addEventListener('click', () => {
-            pEl.querySelectorAll('.mj-tile').forEach((x) => x.classList.remove('selected'));
-            el.classList.add('selected');
-          });
-        });
-      });
-
-      $('btn-sub-swap').onclick = () => {
-        const w = box.querySelector('#sub-wall-picker .mj-tile.selected');
-        const h = box.querySelector('#sub-hand-picker .mj-tile.selected');
-        overlay.classList.add('hidden');
-        wsSend({
-          type: 'skill_subprompt',
-          payload: {
-            wallTileId: Number(w?.dataset.tid),
-            handTileId: Number(h?.dataset.tid)
-          }
-        });
-      };
-      $('btn-sub-skip').onclick = () => {
-        overlay.classList.add('hidden');
-        wsSend({ type: 'skill_subprompt', payload: {} });
-      };
-    } else if (sp.type === 'bountiful_harvest') {
-      box.innerHTML = `
-        <div class="modal-head">
-          <h3>🌾 【五谷丰登】· 挑选至多 2 张明牌置换手牌</h3>
-        </div>
-        <div class="caster-section">
-          <div class="caster-section-title">1. 点击选择 1~2 张翻开的明牌：</div>
-          <div class="tile-picker-row" id="sub-rev-picker">
-            ${sp.revealedTiles
-              .map(
-                (t, i) => `
-                <div class="mj-tile sm interactive ${i === 0 ? 'selected' : ''}" data-tid="${t.id}" title="${esc(t.name)}">
-                  ${window.TilesUI.getTileSVG(t.code)}
-                </div>
-              `
-              )
-              .join('')}
-          </div>
-        </div>
-        <div class="caster-section">
-          <div class="caster-section-title">2. 点击选择等量（1~2 张）要换出的自身手牌：</div>
-          <div class="tile-picker-row" id="sub-hand-picker">
-            ${(me.hand || [])
-              .map(
-                (t, i) => `
-                <div class="mj-tile sm interactive ${i === me.hand.length - 1 ? 'selected' : ''}" data-tid="${t.id}" title="${esc(t.name)}">
-                  ${window.TilesUI.getTileSVG(t.code)}
-                </div>
-              `
-              )
-              .join('')}
-          </div>
-        </div>
-        <div class="caster-section" style="display:flex;gap:10px;">
-          <button type="button" id="btn-harvest-confirm" class="btn-hex-primary" style="flex:1;">确认置换</button>
-          <button type="button" id="btn-harvest-skip" class="btn-hex-ghost">放弃置换</button>
-        </div>
-      `;
-      overlay.classList.remove('hidden');
-
-      ['sub-rev-picker', 'sub-hand-picker'].forEach((pid) => {
-        const pEl = box.querySelector(`#${pid}`);
-        pEl.querySelectorAll('.mj-tile').forEach((el) => {
-          el.addEventListener('click', () => {
-            if (el.classList.contains('selected')) el.classList.remove('selected');
-            else if (pEl.querySelectorAll('.mj-tile.selected').length < 2) el.classList.add('selected');
-          });
-        });
-      });
-
-      $('btn-harvest-confirm').onclick = () => {
-        const revs = Array.from(box.querySelectorAll('#sub-rev-picker .mj-tile.selected')).map((e) =>
-          Number(e.dataset.tid)
-        );
-        const hands = Array.from(box.querySelectorAll('#sub-hand-picker .mj-tile.selected')).map((e) =>
-          Number(e.dataset.tid)
-        );
-        const count = Math.min(revs.length, hands.length);
-        const swaps = [];
-        for (let i = 0; i < count; i++) {
-          swaps.push({ revealedTileId: revs[i], handTileId: hands[i] });
-        }
-        overlay.classList.add('hidden');
-        wsSend({ type: 'skill_subprompt', payload: { swaps } });
-      };
-      $('btn-harvest-skip').onclick = () => {
-        overlay.classList.add('hidden');
-        wsSend({ type: 'skill_subprompt', payload: { swaps: [] } });
-      };
     }
   }
 
@@ -2023,8 +1803,8 @@
       return;
     }
     overlay.classList.remove('hidden');
+    $('OverlaySettlementCloseFix')?.remove?.();
     $('overlay-skill-caster').classList.add('hidden');
-    $('overlay-skill-counter').classList.add('hidden');
 
     const st = m.settlement;
     const winnerSeats = new Set((st.winners || []).map((w) => w.seat));
@@ -2502,6 +2282,14 @@
       if (!text) return;
       wsSend({ type: 'room_chat', text });
       $('input-game-chat').value = '';
+    });
+
+    // Dismiss floating 3-tag popover when tapping anywhere outside
+    document.addEventListener('click', (e) => {
+      if (!e.target.closest('.hex-mini-card') && !e.target.closest('#hex-tag-popover')) {
+        $('hex-tag-popover')?.classList.add('hidden');
+        state.popoverSkillId = null;
+      }
     });
 
     // Bind Dou-Dizhu / QQ-Mahjong Touch Gestures & Discard River Full History Inspector

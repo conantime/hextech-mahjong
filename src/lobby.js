@@ -269,8 +269,19 @@ class LobbyManager {
         return this.handleRoomChat(user, msg.text);
 
       // ----- In-Match Actions -----
-      case 'hex_pick':
-        return this.forwardMatchAction(user.id, (match, seat) => match.pickHexSkill(seat, msg.cardId));
+      case 'hex_reroll':
+        return this.forwardMatchAction(user.id, (match, seat) => match.rerollHexSkill(seat, msg.slotIndex));
+
+      case 'hex_confirm':
+        return this.forwardMatchAction(user.id, (match, seat) => match.confirmHexDraft(seat));
+
+      case 'toggle_nullify':
+        return this.forwardMatchAction(user.id, (match, seat) => match.toggleNullifyShield(seat, msg.instanceId));
+
+      case 'astral_swap':
+        return this.forwardMatchAction(user.id, (match, seat) =>
+          match.swapAstralPeekTile(seat, msg.wallTileId, msg.handTileId)
+        );
 
       case 'discard':
         return this.forwardMatchAction(user.id, (match, seat) => match.discardTile(seat, msg.tileId));
@@ -293,16 +304,6 @@ class LobbyManager {
       case 'cast_skill':
         return this.forwardMatchAction(user.id, (match, seat) =>
           match.castSkill(seat, msg.instanceId, msg.payload)
-        );
-
-      case 'skill_counter':
-        return this.forwardMatchAction(user.id, (match, seat) =>
-          match.respondSkillCounter(seat, msg.decision)
-        );
-
-      case 'skill_subprompt':
-        return this.forwardMatchAction(user.id, (match, seat) =>
-          match.resolveSkillSubPrompt(seat, msg.payload)
         );
 
       default:
@@ -627,8 +628,7 @@ class LobbyManager {
         }
         // Trigger bot immediately if it was their turn or prompt
         if (room.match.phase === 'HEX_DRAFT') {
-          const { runBotDraft } = require('./mahjong/bot');
-          runBotDraft(room.match, seatIdx);
+          room.match.confirmHexDraft(seatIdx);
         } else if (room.match.subPhase === 'TURN_ACTION' && room.match.currentTurn === seatIdx) {
           const { runBotTurn } = require('./mahjong/bot');
           runBotTurn(room.match, seatIdx);
@@ -938,10 +938,15 @@ class LobbyManager {
         ? {
             type: extraEvent.type,
             seat: extraEvent.seat,
+            bySeat: extraEvent.bySeat,
+            casterSeat: extraEvent.casterSeat,
+            slotIndex: extraEvent.slotIndex,
             skillId: extraEvent.skillId,
             skillName: extraEvent.skillName,
+            tier: extraEvent.tier,
             meldType: extraEvent.meldType,
             summary: extraEvent.summary,
+            vfx: extraEvent.vfx || null,
             privateToast
           }
         : null

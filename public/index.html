@@ -444,16 +444,19 @@
           <div class="seat-zone seat-bottom" id="seat-rel-0">
             <!-- Floating Overlay Zone Above Hand (Zero Hand Shift!) -->
             <div class="self-floating-hud">
+              <!-- Inline Target Aiming / Transmute ±1 / Astral 3-Tile Crystal Bar -->
+              <div id="hex-inline-bar" class="hex-inline-bar hidden"></div>
+              <!-- Long-Press / ? Micro-Tag Popover Bubble -->
+              <div id="hex-tag-popover" class="hex-tag-popover hidden"></div>
               <div id="ting-helper-bar" class="ting-helper-bar hidden"></div>
               <div id="mahjong-action-bar" class="mahjong-action-bar hidden"></div>
             </div>
 
-            <!-- Self Info + 3 Hex Skill Cards Dock -->
+            <!-- Self Info + 3 Streamlined Hextech Badges -->
             <div class="self-command-row">
               <div id="self-player-plaque" class="self-player-plaque"></div>
 
               <div class="hex-dock-wrapper">
-                <div class="hex-dock-label">本局海克斯技能牌（限3张 · 点击查看场景/时机并施放）</div>
                 <div id="self-hex-dock" class="self-hex-dock"></div>
               </div>
 
@@ -485,32 +488,27 @@
         </div>
       </div>
 
-      <!-- OVERLAY A: HEXTECH 3-ROUND AUGMENT DRAFT (海克斯三选一) -->
+      <!-- OVERLAY A: STREAMLINED 1-SCREEN 3-CARD HEXTECH LOADOUT + 1 FREE REROLL -->
       <div id="overlay-hex-draft" class="arena-overlay hidden">
         <div class="draft-modal">
           <div class="draft-header">
-            <div class="draft-eyebrow">HEXTECH AUGMENT SELECTION</div>
-            <h2 id="draft-round-title">海克斯赋能 · 第 1 / 3 轮</h2>
-            <p class="draft-sub">每局仅可抽取 <strong>3 张</strong> 海克斯技能牌。请仔细审视每张卡牌的<strong>触发场景、触发时机与触发结果</strong>。</p>
+            <div class="draft-eyebrow">HEXTECH AUGMENT LOADOUT</div>
+            <h2 id="draft-round-title">本局海克斯三卡武装</h2>
+            <p class="draft-sub">已为你抽出 <strong>3 张</strong> 专属技能卡（每张可免费 <strong>🎲 换一张</strong>），一键开战！</p>
           </div>
           <div id="draft-cards-row" class="draft-cards-row"></div>
+          <div class="draft-confirm-bar">
+            <button type="button" id="btn-confirm-hex-draft" class="btn-hex-primary btn-large">
+              <span>⚡ 确认这 3 张海克斯 · 立即开战</span>
+            </button>
+          </div>
           <div id="draft-waiting-hint" class="draft-waiting-hint hidden">
-            ✨ 你已完成全部 3 张海克斯技能牌构筑，等待其余雀士完成选牌...
+            ✨ 已锁定本局 3 张海克斯技能，等待其余雀士确认...
           </div>
         </div>
       </div>
 
-      <!-- OVERLAY B: 6s 【无懈可击】 COUNTERPLAY WINDOW -->
-      <div id="overlay-skill-counter" class="counter-banner-overlay hidden">
-        <div class="counter-alert-card">
-          <div class="counter-pulse-border"></div>
-          <div class="counter-header-tag">⚡ 海克斯技能响应窗口 · 可用【无懈可击】反制</div>
-          <div id="counter-alert-desc" class="counter-alert-desc"></div>
-          <div id="counter-actions-row" class="counter-actions-row"></div>
-        </div>
-      </div>
-
-      <!-- OVERLAY C: SKILL TARGET / TILE PICKER MODAL (顺手牵羊 / 移形换影 / 两极反转 / 观星占卜 / 五谷丰登 / 借尸还魂 / 偷梁换柱 / 借东风) -->
+      <!-- OVERLAY C: CHI COMBO & RIVER HISTORY SHEET -->
       <div id="overlay-skill-caster" class="arena-overlay hidden">
         <div id="skill-caster-box" class="obsidian-card skill-caster-box"></div>
       </div>
@@ -577,6 +575,7 @@
 
   <script src="/js/audio.js"></script>
   <script src="/js/tiles-ui.js"></script>
+  <script src="/js/vfx.js"></script>
   <script src="/js/app.js"></script>
 </body>
 </html>
