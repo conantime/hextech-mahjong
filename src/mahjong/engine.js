@@ -104,7 +104,12 @@ class MahjongMatch extends EventEmitter {
     this.phaseDeadline = Date.now() + ms;
     this._timer = setTimeout(() => {
       this._timer = null;
-      if (!this.destroyed) fn();
+      if (this.destroyed) return;
+      try {
+        fn();
+      } catch (err) {
+        console.error(`[MahjongMatch:${this.roomCode}] Timer callback error:`, err);
+      }
     }, ms);
   }
 
@@ -112,7 +117,17 @@ class MahjongMatch extends EventEmitter {
     const delay = this.fastTimers ? 15 : ms;
     const t = setTimeout(() => {
       this._botTimers.delete(t);
-      if (!this.destroyed) fn();
+      if (this.destroyed) return;
+      try {
+        fn();
+      } catch (err) {
+        console.error(`[MahjongMatch:${this.roomCode}] Bot callback error:`, err);
+        try {
+          if (this.phase === 'PLAYING' && this.subPhase === 'TURN_ACTION') {
+            this._autoActForCurrentTurn();
+          }
+        } catch (_) {}
+      }
     }, delay);
     this._botTimers.add(t);
   }
@@ -250,8 +265,8 @@ class MahjongMatch extends EventEmitter {
     this.discardTile(p.seat, discardId);
   }
 
-  _scoreTileSynergy(hand, candidate) {
-    if (canWin(hand, [], candidate)) return 1000;
+  _scoreTileSynergy(hand, candidate, melds = []) {
+    if (canWin(hand, melds, candidate)) return 1000;
     let score = 0;
     for (const t of hand) {
       if (t.code === candidate.code) score += 12;
@@ -284,7 +299,8 @@ class MahjongMatch extends EventEmitter {
       let pickSecond = false;
       if (!win0 && win1) pickSecond = true;
       else if (win0 === win1) {
-        pickSecond = this._scoreTileSynergy(p.hand, c1) > this._scoreTileSynergy(p.hand, c0);
+        pickSecond =
+          this._scoreTileSynergy(p.hand, c1, p.melds) > this._scoreTileSynergy(p.hand, c0, p.melds);
       }
       tile = pickSecond ? this.wall.splice(1, 1)[0] : this.wall.shift();
       p.fortuneTurns -= 1;

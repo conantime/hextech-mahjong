@@ -66,7 +66,11 @@ class LobbyManager {
       } catch (_) {
         return;
       }
-      this.handleMessage(conn, msg);
+      try {
+        this.handleMessage(conn, msg);
+      } catch (err) {
+        console.error('[LobbyManager] handleMessage error:', err);
+      }
     });
 
     conn.on('close', () => {

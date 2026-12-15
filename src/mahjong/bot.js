@@ -77,19 +77,15 @@ function runBotTurn(match, seat) {
     }
     for (const m of p.melds) {
       if (m.type === 'peng' && counts.get(m.code) >= 1) {
-        match.declareAddedGang(seat, code);
+        match.declareAddedGang(seat, m.code);
         return;
       }
     }
   }
 
   if (tryBotCastSkill(match, seat)) {
-    // Notice castSkill is now instant (0 sub-phases!), so check if we won or continue to discard after brief beat!
-    if (match.phase !== 'PLAYING' || match.currentTurn !== seat) return;
-    if (canWin(p.hand, p.melds)) {
-      match.declareSelfHu(seat);
-      return;
-    }
+    // castSkill schedules the next _startTurnActionTimer -> runBotTurn after VFX beat
+    return;
   }
 
   const discard = pickWeakestTiles(p.hand, 1)[0] || p.hand[p.hand.length - 1];

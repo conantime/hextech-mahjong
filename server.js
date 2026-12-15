@@ -189,6 +189,13 @@ function createAppServer({ fastTimers = false } = {}) {
 }
 
 if (require.main === module) {
+  process.on('uncaughtException', (err) => {
+    console.error('[UncaughtException]', err);
+  });
+  process.on('unhandledRejection', (reason) => {
+    console.error('[UnhandledRejection]', reason);
+  });
+
   const PORT = Number(process.env.PORT || 3000);
   const { server } = createAppServer();
   server.listen(PORT, '0.0.0.0', () => {

@@ -148,9 +148,65 @@ async function runTests() {
     assert.equal(match.players[2].swapShield, true);
     verifyPhysicalDeckIntegrity(match, 'after_hand_swap');
 
+    // Test D (Regression): Bot holding an exposed Peng meld + 4th matching tile executes Added Kong (补杠) cleanly!
+    const { runBotTurn } = require('../src/mahjong/bot');
+    const botSeats = [0, 1, 2, 3].map((i) => ({
+      userId: -(i + 1),
+      nickname: `Bot${i}`,
+      avatar: '🤖',
+      beans: 10000,
+      isBot: true
+    }));
+    const botMatch = new MahjongMatch({ roomCode: 'BOTKONG', baseScore: 200, seats: botSeats, fastTimers: true });
+    // Set up Seat 0 with 1 Peng of '3m' and a 4th '3m' in hand (11 concealed + 1 Peng = 14 total)
+    const threeMTiles = [];
+    for (const src of [botMatch.wall, ...botMatch.players.map((p) => p.hand)]) {
+      for (let i = src.length - 1; i >= 0 && threeMTiles.length < 4; i--) {
+        if (src[i].code === '3m') threeMTiles.push(src.splice(i, 1)[0]);
+      }
+    }
+    assert.equal(threeMTiles.length, 4);
+    while (botMatch.players[0].hand.length < 10) {
+      botMatch.players[0].hand.push(botMatch.wall.pop());
+    }
+    while (botMatch.players[0].hand.length > 10) {
+      botMatch.wall.push(botMatch.players[0].hand.pop());
+    }
+    botMatch.players[0].melds = [{ type: 'peng', code: '3m', tiles: threeMTiles.slice(0, 3), fromSeat: 1 }];
+    botMatch.players[0].hand.push(threeMTiles[3]);
+    botMatch.currentTurn = 0;
+    botMatch.subPhase = 'TURN_ACTION';
+
+    runBotTurn(botMatch, 0);
+    assert.equal(botMatch.players[0].melds[0].type === 'gang' || botMatch.subPhase === 'ROBBING_KONG_WINDOW', true);
+    verifyPhysicalDeckIntegrity(botMatch, 'after_bot_added_kong');
+    botMatch.destroy();
+
+    // Test E (Full Match Simulation Stress Test): Run 8 complete 4-bot games start-to-SETTLEMENT!
+    for (let g = 0; g < 8; g++) {
+      await new Promise((resolve, reject) => {
+        const sim = new MahjongMatch({
+          roomCode: `SIM${g}`,
+          baseScore: 200,
+          seats: botSeats,
+          fastTimers: true
+        });
+        const timeout = setTimeout(() => {
+          sim.destroy();
+          reject(new Error(`Simulated match ${g} timed out`));
+        }, 5000);
+        sim.on('finished', (st) => {
+          clearTimeout(timeout);
+          assert.ok(st && Array.isArray(st.players));
+          sim.destroy();
+          resolve();
+        });
+      });
+    }
+
     match.destroy();
   }
-  console.log('   ✓ Streamlined 1-Screen Draft, Auto-Shield & Zero-Modal Skills passed!');
+  console.log('   ✓ Streamlined 1-Screen Draft, Auto-Shield, Bot Added-Kong & 8-Match Stress Test passed!');
 
   console.log('3. Running 4-Player Live HTTP Auth + WebSocket Matchmaking & Invite Room E2E test...');
   {
